@@ -1,12 +1,14 @@
 <plist version="1.0">
 <dict>
+<key>NSCameraUsageDescription</key>
+<string>نستخدم الكاميرا لمسح رمز المنشأة وتسجيل وصولك إلى موعدك.</string>
 <key>NSFaceIDUsageDescription</key>
 <string>We need to use Face ID for authentication.</string>
 
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
-    <string>Dr Hakeem</string>
+    <string>THERA</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
