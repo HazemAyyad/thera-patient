@@ -1,4 +1,3 @@
-import 'package:dr_hakeem/features/pharmacy_details/view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -10,7 +9,6 @@ import '../../core/shared_widgets/custom_text_form_feild.dart'
 import '../../core/shared_widgets/dropDownButton.dart';
 import '../../core/theming/colors.dart';
 import '../../core/theming/styles.dart';
-import '../../core/shared_widgets/pharmacy_card.dart';
 import 'cubit.dart';
 import 'state.dart';
 
@@ -38,7 +36,7 @@ class PharmacyPage extends StatelessWidget {
                             width: 108.w,
                             height: 32.h,
                             child: DropdownButtonWidget(
-                           //   dropdownColor: AppColors.babyBlueColor,
+                              //   dropdownColor: AppColors.babyBlueColor,
                               radius: 24.sp,
                               hint: "القدس",
                               items: <String>["القدس", "نابلس", "غزة", "رفح"]
@@ -102,69 +100,9 @@ class PharmacyPage extends StatelessWidget {
                     ),
                   ),
                   SizedBox(height: 24.h),
-                  PharmacyAndLabCard(
-                    pharmacyName: "صيدلية مرفق",
-                    onTap: () {
-                      MagicRouter.navigateTo(PharmacyDetailsPage());
-                    },
-                    width: 345.w,
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "صيدلية بهاء",
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (1).png",
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "صيدلية جواد",
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (2).png",
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "صيدلية الحكمة",
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (3).png",
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "صيدلية فلسطين",
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (4).png",
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "صيدلية الحنبلي",
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (6).png",
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "صيدلية امجد",
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (7).png",
+                  const Text(
+                    'خدمات الصيدليات غير مفعّلة حاليًا',
+                    textAlign: TextAlign.end,
                   ),
                 ],
               );

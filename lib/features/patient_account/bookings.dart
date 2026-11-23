@@ -1,8 +1,86 @@
+import '../doctor/view.dart';
+import '../../core/shared_widgets/patient_panel.dart';
 import '../../core/localization/patient_strings.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../core/services/patient_api.dart';
 import 'qr_scan.dart';
+import '../calender/view.dart';
+
+class PatientBookingAction {
+  PatientBookingAction(this.api, this.patient);
+  final PatientApi api;
+  final Map<String, dynamic> patient;
+  Map<String, dynamic>? pending;
+  Future<Map<String, dynamic>?> book(
+    BuildContext context,
+    Map<String, dynamic> service,
+  ) async {
+    if (patient['booking_enabled'] != true) {
+      throw Exception('وثّق الهاتف لتفعيل الحجز'.tr(context));
+    }
+    if (pending != null && pending!['doctor_service_id'] != service['id']) {
+      throw Exception('تحقق من محاولة الحجز السابقة أولًا'.tr(context));
+    }
+    if (pending == null) {
+      final selection = await showDialog<String>(
+        context: context,
+        builder: (_) => CalenderPage(
+          slotsForDate: (date) async {
+            final day = date.toIso8601String().split('T').first;
+            final result = await api.request(
+              'GET',
+              'services/${service['id']}/availability?date=$day',
+            );
+            return (result['data']['slots'] as List)
+                .map((v) => v.toString())
+                .toList();
+          },
+        ),
+      );
+      if (selection == null || !context.mounted) return null;
+      final policy = service['payment_policy'] as Map;
+      final policyText = policy['type'] == 'full'
+          ? 'دفع كامل عند الحجز'
+          : policy['type'] == 'percentage'
+          ? 'مقدم ${policy['deposit_percent']}%'
+          : 'بدون مقدم';
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const PatientText('تأكيد المستفيد والحجز'),
+          content: PatientText(
+            '${patient['name']}\n${service['doctor']['name']}\n${service['facility']['name']}\n${service['name']}\n$selection\n${bookingMoney(service['price_minor'], service['currency'] as String)}\n$policyText',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const PatientText('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const PatientText('متابعة'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return null;
+      pending = {
+        'doctor_service_id': service['id'],
+        'date': selection.split(' ')[0],
+        'time': selection.split(' ')[1],
+        'request_key': bookingRequestKey(),
+      };
+    }
+    final response = await api.request(
+      'POST',
+      'patients/${patient['public_id']}/appointments',
+      pending,
+    );
+    pending = null;
+    return Map<String, dynamic>.from(response['data'] as Map);
+  }
+}
 
 String bookingMoney(dynamic amount, String currency) {
   final decimals = currency == 'JOD' ? 3 : 2;
@@ -43,26 +121,20 @@ class PatientBookingsPage extends StatefulWidget {
     super.key,
     required this.api,
     required this.patient,
+    this.initialTab = 0,
   });
   final PatientApi api;
   final Map<String, dynamic> patient;
+  final int initialTab;
   @override
   State<PatientBookingsPage> createState() => _PatientBookingsPageState();
 }
 
 class _PatientBookingsPageState extends State<PatientBookingsPage> {
-  final search = TextEditingController();
-  List<dynamic> services = [], appointments = [];
+  List<dynamic> appointments = [];
   bool busy = false;
   String? error;
-  Set<int> favorites = {};
-  bool favoriteOnly = false;
-  int servicePage = 1,
-      serviceLastPage = 1,
-      appointmentPage = 1,
-      appointmentLastPage = 1;
-  String city = '';
-  int? specialtyId;
+  int page = 1, lastPage = 1;
   String get path => 'patients/${widget.patient['public_id']}/appointments';
   @override
   void initState() {
@@ -70,19 +142,19 @@ class _PatientBookingsPageState extends State<PatientBookingsPage> {
     reload();
   }
 
-  @override
-  void dispose() {
-    search.dispose();
-    super.dispose();
-  }
-
-  Future<void> run(Future<void> Function() action) async {
+  Future<void> reload() async {
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      await action();
+      final result = await widget.api.request('GET', '$path?page=$page');
+      if (mounted) {
+        setState(() {
+          appointments = result['data'] as List;
+          lastPage = (result['meta']['last_page'] as num).toInt();
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() => error = e.toString().replaceFirst('Exception: ', ''));
@@ -92,202 +164,14 @@ class _PatientBookingsPageState extends State<PatientBookingsPage> {
     }
   }
 
-  Future<void> reload() => run(() async {
-    final results = await Future.wait([
-      widget.api.request(
-        'GET',
-        'doctors?q=${Uri.encodeQueryComponent(search.text.trim())}&page=$servicePage&favorite_only=${favoriteOnly ? 1 : 0}${city.isEmpty ? '' : '&city=${Uri.encodeQueryComponent(city)}'}${specialtyId == null ? '' : '&specialty_id=$specialtyId'}',
-      ),
-      widget.api.request('GET', '$path?page=$appointmentPage'),
-      widget.api.request('GET', 'favorites'),
-    ]);
-    if (mounted) {
-      setState(() {
-        services = results[0]['data'] as List;
-        appointments = results[1]['data'] as List;
-        favorites = (results[2]['data'] as List)
-            .map((f) => (f['doctor_id'] as num).toInt())
-            .toSet();
-        serviceLastPage = (results[0]['meta']['last_page'] as num).toInt();
-        appointmentLastPage = (results[1]['meta']['last_page'] as num).toInt();
-      });
-    }
-  });
-  Future<void> favorite(int id) => run(() async {
-    final response = await widget.api.request(
-      favorites.contains(id) ? 'DELETE' : 'PUT',
-      'favorites/$id',
-    );
-    if (mounted) {
-      setState(
-        () => favorites = (response['data'] as List)
-            .map((f) => (f['doctor_id'] as num).toInt())
-            .toSet(),
-      );
-    }
-  });
-  Future<void> filter() => run(() async {
-    final response = await widget.api.request('GET', 'doctor-filters');
-    if (!mounted) return;
-    final data = response['data'] as Map;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          title: const PatientText('تصفية الأطباء'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: city,
-                decoration: InputDecoration(labelText: 'المدينة'.tr(context)),
-                items: [
-                  const DropdownMenuItem(
-                    value: '',
-                    child: PatientText('كل المدن'),
-                  ),
-                  for (final value in data['cities'] as List)
-                    DropdownMenuItem(
-                      value: value.toString(),
-                      child: PatientText(value.toString()),
-                    ),
-                ],
-                onChanged: (value) => setDialog(() => city = value ?? ''),
-              ),
-              DropdownButtonFormField<int>(
-                initialValue: specialtyId,
-                decoration: InputDecoration(labelText: 'التخصص'.tr(context)),
-                items: [
-                  const DropdownMenuItem<int>(
-                    value: null,
-                    child: PatientText('كل التخصصات'),
-                  ),
-                  for (final value in data['specialties'] as List)
-                    DropdownMenuItem(
-                      value: (value['id'] as num).toInt(),
-                      child: PatientText('${value['name_ar']}'),
-                    ),
-                ],
-                onChanged: (value) => setDialog(() => specialtyId = value),
-              ),
-              CheckboxListTile(
-                value: favoriteOnly,
-                onChanged: (value) =>
-                    setDialog(() => favoriteOnly = value ?? false),
-                title: const PatientText('المفضلة فقط'),
-              ),
-            ],
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const PatientText('تطبيق'),
-            ),
-          ],
-        ),
-      ),
-    );
-    servicePage = 1;
-  }).then((_) => reload());
-  String money(dynamic amount, String currency) {
-    final decimals = currency == 'JOD' ? 3 : 2;
-    return '${((amount as num) / pow(10, decimals)).toStringAsFixed(decimals)} $currency';
-  }
-
-  String policy(Map data) {
-    final p = data['payment_policy'] as Map?;
-    if (p == null) return 'حسب سياسة الحجز المسجلة';
-    return switch (p['type']) {
-      'full' => 'دفع كامل عند الحجز',
-      'percentage' => 'مقدم ${p['deposit_percent']}%',
-      'none' => 'بدون مقدم',
-      _ => 'حسب سياسة الطبيب',
-    };
-  }
-
-  Future<String?> chooseTime(
-    Map<String, dynamic> service, {
-    int? appointmentId,
-  }) async {
-    final now = DateTime.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: now,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: DateTime(now.year + 1, now.month, now.day),
-    );
-    if (date == null) return null;
-    final day =
-        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-    final availability = await widget.api.request(
-      'GET',
-      'services/${service['id']}/availability?date=$day',
-    );
-    if (!mounted) return null;
-    final data = availability['data'] as Map;
-    final slot = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const PatientText('اختر الوقت المتاح'),
-        children: [
-          if ((data['slots'] as List).isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: PatientText(
-                data['note'] as String? ?? 'لا توجد أوقات متاحة',
-              ),
-            ),
-          for (final time in data['slots'] as List)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, time.toString()),
-              child: PatientText(time.toString()),
-            ),
-        ],
-      ),
-    );
-    return slot == null ? null : '$day $slot';
-  }
-
-  Future<void> book(Map<String, dynamic> service) => run(() async {
-    final selection = await chooseTime(service);
-    if (selection == null || !mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const PatientText('تأكيد المستفيد والحجز'),
-        content: PatientText(
-          '${widget.patient['name']}\n${service['doctor']['name']}\n${service['facility']['name']}\n${service['name']}\n$selection\n${money(service['price_minor'], service['currency'] as String)}\n${policy(service)}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const PatientText('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const PatientText('متابعة'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await widget.api.request('POST', path, {
-      'doctor_service_id': service['id'],
-      'date': selection.split(' ')[0],
-      'time': selection.split(' ')[1],
-      'request_key': bookingRequestKey(),
-    });
-    final response = await widget.api.request('GET', path);
-    if (mounted) setState(() => appointments = response['data'] as List);
-  });
-  Future<void> details(Map<String, dynamic> record) async {
+  Future<void> details(Map<String, dynamic> appointment) async {
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => AppointmentPage(
           api: widget.api,
           patient: widget.patient,
-          initial: record,
+          initial: appointment,
         ),
       ),
     );
@@ -297,13 +181,14 @@ class _PatientBookingsPageState extends State<PatientBookingsPage> {
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: 2,
+    initialIndex: widget.initialTab,
     child: Scaffold(
       appBar: AppBar(
-        title: PatientText('الحجز — ${widget.patient['name']}'),
-        bottom: const TabBar(
+        title: PatientText('المستفيد: ${widget.patient['name']}'),
+        bottom: TabBar(
           tabs: [
-            Tab(text: 'الأطباء والخدمات'),
-            Tab(text: 'مواعيدي'),
+            Tab(text: 'الأطباء والخدمات'.tr(context)),
+            Tab(text: 'مواعيدي'.tr(context)),
           ],
         ),
         actions: [
@@ -313,211 +198,63 @@ class _PatientBookingsPageState extends State<PatientBookingsPage> {
           ),
         ],
       ),
-      body: Column(
+      body: TabBarView(
         children: [
-          if (busy) const LinearProgressIndicator(),
-          if (error != null)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: PatientText(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          Expanded(
-            child: TabBarView(
+          DoctorPage(searchTab: true, patient: widget.patient),
+          RefreshIndicator(
+            onRefresh: reload,
+            child: ListView(
+              padding: const EdgeInsets.all(24),
               children: [
-                Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: TextField(
-                        controller: search,
-                        onSubmitted: (_) => reload(),
-                        decoration: InputDecoration(
-                          labelText: 'ابحث باسم الطبيب أو الخدمة'.tr(context),
-                          suffixIcon: IconButton(
-                            onPressed: busy ? null : reload,
-                            icon: const Icon(Icons.search),
-                          ),
-                        ),
-                      ),
+                if (busy) const LinearProgressIndicator(),
+                if (error != null)
+                  PatientText(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
                     ),
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.all(12),
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: busy ? null : filter,
-                            icon: const Icon(Icons.filter_list),
-                            label: const PatientText(
-                              'المدينة والتخصص والمفضلة',
-                            ),
-                          ),
-                          if (!busy && services.isEmpty)
-                            const ListTile(
-                              title: PatientText(
-                                'لا توجد خدمات متاحة مطابقة للبحث',
-                              ),
-                            ),
-                          for (final raw in services)
-                            Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: IconButton(
-                                        tooltip: 'المفضلة'.tr(context),
-                                        onPressed: busy
-                                            ? null
-                                            : () => favorite(
-                                                (raw['doctor']['id'] as num)
-                                                    .toInt(),
-                                              ),
-                                        icon: Icon(
-                                          favorites.contains(
-                                                raw['doctor']['id'],
-                                              )
-                                              ? Icons.favorite
-                                              : Icons.favorite_border,
-                                        ),
-                                      ),
-                                    ),
-                                    PatientText(
-                                      '${raw['doctor']['name']}',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleLarge,
-                                    ),
-                                    PatientText(
-                                      '${raw['doctor']['professional_title'] ?? ''}',
-                                    ),
-                                    if (raw['doctor']['professional_bio'] !=
-                                        null)
-                                      PatientText(
-                                        '${raw['doctor']['professional_bio']}',
-                                      ),
-                                    PatientText(
-                                      '${raw['facility']['name']} — ${raw['facility']['city']}',
-                                    ),
-                                    PatientText(
-                                      '${raw['name']} — ${raw['duration_minutes']} ${'دقيقة'.tr(context)}',
-                                    ),
-                                    PatientText(
-                                      money(
-                                        raw['price_minor'],
-                                        raw['currency'] as String,
-                                      ),
-                                    ),
-                                    PatientText(policy(raw as Map)),
-                                    if ((raw['doctor']['published_reviews_count']
-                                                as num? ??
-                                            0) >
-                                        0)
-                                      PatientText(
-                                        'التقييم: ${raw['doctor']['patient_rating']} (${raw['doctor']['published_reviews_count']})',
-                                      ),
-                                    if (raw['instructions'] != null)
-                                      PatientText('${raw['instructions']}'),
-                                    FilledButton(
-                                      onPressed: busy
-                                          ? null
-                                          : () => book(
-                                              Map<String, dynamic>.from(raw),
-                                            ),
-                                      child: const PatientText('اختيار الموعد'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              TextButton(
-                                onPressed: busy || servicePage <= 1
-                                    ? null
-                                    : () {
-                                        servicePage--;
-                                        reload();
-                                      },
-                                child: const PatientText('السابق'),
-                              ),
-                              PatientText('$servicePage / $serviceLastPage'),
-                              TextButton(
-                                onPressed:
-                                    busy || servicePage >= serviceLastPage
-                                    ? null
-                                    : () {
-                                        servicePage++;
-                                        reload();
-                                      },
-                                child: const PatientText('التالي'),
-                              ),
-                            ],
-                          ),
-                        ],
+                  ),
+                if (!busy && appointments.isEmpty)
+                  const PatientText('لا توجد مواعيد بعد'),
+                for (final row in appointments)
+                  PatientPanel(
+                    child: ListTile(
+                      title: PatientText(
+                        '${row['doctor']['name']} — ${row['service_name']}',
                       ),
+                      subtitle: PatientText(
+                        '${DateTime.parse(row['starts_at'] as String).toLocal()}\n${bookingState(row['status'])} ${row['is_test'] == true ? '— تجريبي' : ''}',
+                      ),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: () =>
+                          details(Map<String, dynamic>.from(row as Map)),
                     ),
-                  ],
-                ),
-                RefreshIndicator(
-                  onRefresh: reload,
-                  child: ListView(
-                    padding: const EdgeInsets.all(12),
+                  ),
+                if (lastPage > 1)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          TextButton(
-                            onPressed: busy || appointmentPage <= 1
-                                ? null
-                                : () {
-                                    appointmentPage--;
-                                    reload();
-                                  },
-                            child: const PatientText('السابق'),
-                          ),
-                          PatientText(
-                            '$appointmentPage / $appointmentLastPage',
-                          ),
-                          TextButton(
-                            onPressed:
-                                busy || appointmentPage >= appointmentLastPage
-                                ? null
-                                : () {
-                                    appointmentPage++;
-                                    reload();
-                                  },
-                            child: const PatientText('التالي'),
-                          ),
-                        ],
+                      TextButton(
+                        onPressed: busy || page <= 1
+                            ? null
+                            : () {
+                                page--;
+                                reload();
+                              },
+                        child: const PatientText('السابق'),
                       ),
-                      if (!busy && appointments.isEmpty)
-                        const ListTile(
-                          title: PatientText('لا توجد مواعيد بعد'),
-                        ),
-                      for (final raw in appointments)
-                        Card(
-                          child: ListTile(
-                            title: PatientText(
-                              '${raw['doctor']['name']} — ${raw['service_name']}',
-                            ),
-                            subtitle: PatientText(
-                              '${DateTime.parse(raw['starts_at'] as String).toLocal()}\n${bookingState(raw['status'])} ${raw['is_test'] == true ? '— تجريبي' : ''}',
-                            ),
-                            trailing: const Icon(Icons.chevron_left),
-                            onTap: busy
-                                ? null
-                                : () => details(Map<String, dynamic>.from(raw)),
-                          ),
-                        ),
+                      Text('$page / $lastPage'),
+                      TextButton(
+                        onPressed: busy || page >= lastPage
+                            ? null
+                            : () {
+                                page++;
+                                reload();
+                              },
+                        child: const PatientText('التالي'),
+                      ),
                     ],
                   ),
-                ),
               ],
             ),
           ),

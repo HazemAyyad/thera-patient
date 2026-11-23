@@ -10,7 +10,12 @@ import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 class OnboardingFirstScreen extends StatelessWidget {
   final PageController controller;
 
-  const OnboardingFirstScreen({super.key, required this.controller});
+  const OnboardingFirstScreen({
+    super.key,
+    required this.controller,
+    this.onSkip,
+  });
+  final VoidCallback? onSkip;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +25,9 @@ class OnboardingFirstScreen extends StatelessWidget {
           padding: EdgeInsets.symmetric(vertical: 24.h, horizontal: 24.w),
           children: [
             InkWell(
-              onTap: () => MagicRouter.navigateTo(FirstRegisterPage()),
+              onTap:
+                  onSkip ??
+                  () => MagicRouter.navigateTo(const FirstRegisterPage()),
               child: Text("تخطي", style: TextStyles.font16Weight400Green),
             ),
             SizedBox(height: 80.h),

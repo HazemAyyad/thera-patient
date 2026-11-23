@@ -23,12 +23,7 @@ class SetFingerPrintBottomSheet {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
       ),
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery
-            .of(context)
-            .size
-            .width,
-      ),
+      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width),
       builder: (context) {
         return BlocProvider(
           create: (_) => SetFingerPrintCubit(LocalAuthentication()),
@@ -37,19 +32,19 @@ class SetFingerPrintBottomSheet {
             child: BlocConsumer<SetFingerPrintCubit, SetFingerPrintState>(
               listener: (context, state) {
                 if (state is AuthSuccess) {
-
                   ScaffoldMessenger.of(context).showSnackBar(
-
-
                     const SnackBar(
                       backgroundColor: AppColors.blueColor,
-                        content: Text('Authentication successful!')),
+                      content: Text('Authentication successful!'),
+                    ),
                   );
                   MagicRouter.navigateTo(SaveMyLifePage());
                 } else if (state is AuthFailure) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(backgroundColor: AppColors.blueColor,
-                        content: Text(state.message)),
+                    SnackBar(
+                      backgroundColor: AppColors.blueColor,
+                      content: Text(state.message),
+                    ),
                   );
                 }
               },
@@ -63,9 +58,11 @@ class SetFingerPrintBottomSheet {
                       style: TextStyles.font18Weight700Blue,
                     ),
                     const SizedBox(height: 20),
-                   SvgPicture.asset("assets/svgs/humbleicons_fingerprint (3).svg"),
+                    SvgPicture.asset(
+                      "assets/svgs/humbleicons_fingerprint (3).svg",
+                    ),
                     const SizedBox(height: 30),
-                 SizedBox(
+                    SizedBox(
                       width: double.infinity,
                       child: CustomButton(
                         text: "أدخل بصمة الإصبع",
@@ -76,7 +73,6 @@ class SetFingerPrintBottomSheet {
                         },
                       ),
                     ),
-
                   ],
                 );
               },
@@ -85,4 +81,5 @@ class SetFingerPrintBottomSheet {
         );
       },
     );
-  }}
+  }
+}

@@ -1,4 +1,4 @@
-import 'package:bloc/bloc.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dr_hakeem/features/bottom_navigation_bar/profile/view.dart';
 import 'package:dr_hakeem/features/bottom_navigation_bar/search/view.dart';
 import 'package:dr_hakeem/features/bottom_navigation_bar/state.dart';
@@ -12,24 +12,17 @@ class BottomNavigationBarCubit extends Cubit<BottomNavigationBarState> {
   final GlobalKey navigationKey = GlobalKey();
 
   final Gradient gradient = const RadialGradient(
-    colors: [
-      Color(0xFF29ABE2),
-      Color(0xFF00A99D),
-    ],
+    colors: [Color(0xFF29ABE2), Color(0xFF00A99D)],
     center: Alignment.topLeft,
     radius: 1.5,
   );
-
 
   Widget gradientIcon(IconData iconData) {
     return ShaderMask(
       shaderCallback: (Rect bounds) {
         return gradient.createShader(bounds);
       },
-      child: Icon(
-        iconData,
-        color: Colors.white,
-      ),
+      child: Icon(iconData, color: Colors.white),
     );
   }
 
@@ -39,7 +32,6 @@ class BottomNavigationBarCubit extends Cubit<BottomNavigationBarState> {
   }) {
     return BottomNavigationBarItem(icon: icon, label: label);
   }
-
 
   List<BottomNavigationBarItem> get items => [
     _navItem(
@@ -62,11 +54,7 @@ class BottomNavigationBarCubit extends Cubit<BottomNavigationBarState> {
     ),
   ];
 
-  final List screens = [
-     HomeScreenPage(),
-     SearchPage(),
-     ProfilePage(),
-  ];
+  final List screens = [HomeScreenPage(), SearchPage(), ProfilePage()];
 
   void updateIndex(int newIndex) {
     index = newIndex;

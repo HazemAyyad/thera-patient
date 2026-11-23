@@ -8,18 +8,23 @@ class MagicRouter {
   static BuildContext currentContext = navigatorKey.currentContext!;
 
   static Future<dynamic>? namedNavigation(
-      String pageName, {
-        Object? arguments,
-      }) => navigatorKey.currentState?.pushNamed(pageName, arguments: arguments);
+    String pageName, {
+    Object? arguments,
+  }) => navigatorKey.currentState?.pushNamed(pageName, arguments: arguments);
 
-  static Future<dynamic>? navigateTo(Widget page, {Object? arguments}) =>
-      navigatorKey.currentState?.push(_materialPageRoute(page));
+  static Future<dynamic>? navigateTo(
+    Widget page, {
+    Object? arguments,
+    bool legacyLayout = true,
+  }) => navigatorKey.currentState?.push(
+    _materialPageRoute(page, legacyLayout: legacyLayout),
+  );
 
   static Future<dynamic>? navigateToWithSlideEffect(
-      Widget page, {
-        SlideDirection direction = SlideDirection.rtl,
-        Cubic curve = Curves.easeIn,
-      }) async {
+    Widget page, {
+    SlideDirection direction = SlideDirection.rtl,
+    Cubic curve = Curves.easeIn,
+  }) async {
     Offset beginOffset = const Offset(1.0, 0.0);
     Offset endOffset = Offset.zero;
     switch (direction) {
@@ -60,15 +65,21 @@ class MagicRouter {
   static Future<dynamic>? navigateAndPopUntilFirstPage(Widget page) =>
       navigatorKey.currentState?.pushAndRemoveUntil(
         _materialPageRoute(page),
-            (route) => route.isFirst,
+        (route) => route.isFirst,
       );
 
   static void pop() => navigatorKey.currentState?.pop();
 
   static void popWithResult(result) => navigatorKey.currentState?.pop(result);
 
-  static Route<dynamic> _materialPageRoute(Widget page) =>
-      MaterialPageRoute(builder: (_) => page);
+  static Route<dynamic> _materialPageRoute(
+    Widget page, {
+    bool legacyLayout = true,
+  }) => MaterialPageRoute(
+    builder: (_) => legacyLayout
+        ? Directionality(textDirection: TextDirection.ltr, child: page)
+        : page,
+  );
 }
 
 enum SlideDirection { ltr, rtl, ttb, btt }

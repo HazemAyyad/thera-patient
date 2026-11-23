@@ -1,3 +1,4 @@
+import '../../core/shared_widgets/patient_panel.dart';
 import '../../core/localization/patient_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -209,7 +210,7 @@ class _PatientRecordsPageState extends State<PatientRecordsPage> {
           label: const PatientText('مشاركة السجل مع طبيب'),
         ),
         for (final c in consents)
-          Card(
+          PatientPanel(
             child: ListTile(
               title: PatientText('${c['doctor_name']}'),
               subtitle: PatientText(
@@ -233,7 +234,7 @@ class _PatientRecordsPageState extends State<PatientRecordsPage> {
         if (records.isEmpty && !busy)
           const PatientText('لا توجد مستندات معتمدة أو زيارات مغلقة بعد'),
         for (final record in records)
-          Card(
+          PatientPanel(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(

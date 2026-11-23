@@ -9,8 +9,16 @@ import '../../calender/view.dart' show CalenderPage;
 class BookAppointmentContainer extends StatelessWidget {
   final String? text;
   final String? cityText;
+  final VoidCallback? onBook;
+  final bool disabled;
 
-  const BookAppointmentContainer({super.key, this.text, this.cityText});
+  const BookAppointmentContainer({
+    super.key,
+    this.text,
+    this.cityText,
+    this.onBook,
+    this.disabled = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -26,17 +34,21 @@ class BookAppointmentContainer extends StatelessWidget {
         children: [
           SizedBox(width: 16.w),
           InkWell(
-            onTap: () {
-              showDialog(
-                context: context,
-                builder: (context) => CalenderPage(),
-              ).then((selectedDate) {
-                if (selectedDate != null) {
-                  print("Selected: $selectedDate");
-                }
-              });
-            },
+            onTap: disabled
+                ? null
+                : onBook ??
+                      () {
+                        showDialog(
+                          context: context,
+                          builder: (context) => CalenderPage(),
+                        ).then((selectedDate) {
+                          if (selectedDate != null) {
+                            print("Selected: $selectedDate");
+                          }
+                        });
+                      },
             child: CustomButtonWithRadialGradiant(
+              onPressed: disabled ? null : onBook,
               text: "حجز موعد",
               width: 92.w,
               height: 32.h,

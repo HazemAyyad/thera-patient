@@ -7,12 +7,25 @@ import 'package:flutter_svg/svg.dart';
 import '../../core/routing/page_router.dart' show MagicRouter;
 import '../../core/theming/styles.dart';
 import 'cubit.dart';
+import '../../core/services/patient_session.dart';
 
 class SaveMyLifePage extends StatelessWidget {
   const SaveMyLifePage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final patient = context.watch<PatientSession>().patient;
+    final health = patient['health_information'] as Map? ?? {};
+    final birth = DateTime.tryParse(patient['birth_date'] as String? ?? '');
+    final today = DateTime.now();
+    final age = birth == null
+        ? null
+        : today.year -
+              birth.year -
+              ((today.month < birth.month ||
+                      (today.month == birth.month && today.day < birth.day))
+                  ? 1
+                  : 0);
     return BlocProvider(
       create: (BuildContext context) => SaveMyLifeCubit(),
       child: Scaffold(
@@ -40,13 +53,13 @@ class SaveMyLifePage extends StatelessWidget {
               SizedBox(height: 24.h),
               Text(
                 textAlign: TextAlign.end,
-                "إسم المريض الرباعي",
+                patient['name'] as String? ?? '',
                 style: TextStyles.font17Weight700Blue,
               ),
               SizedBox(height: 17.h),
               Text(
                 textAlign: TextAlign.end,
-                "العمر: 45 سنة",
+                age == null ? 'العمر غير مسجل' : 'العمر: $age سنة',
                 style: TextStyles.font13Weight700LightenGrey,
               ),
               SizedBox(height: 16.h),
@@ -54,7 +67,10 @@ class SaveMyLifePage extends StatelessWidget {
                 textAlign: TextAlign.end,
                 text: TextSpan(
                   children: [
-                    TextSpan(text: "+A", style: TextStyles.font13Weight700Red),
+                    TextSpan(
+                      text: health['blood_group'] as String? ?? 'غير مسجلة',
+                      style: TextStyles.font13Weight700Red,
+                    ),
                     TextSpan(
                       text: " :زمرة الدم",
                       style: TextStyles.font13Weight700LightenGrey,
@@ -65,21 +81,21 @@ class SaveMyLifePage extends StatelessWidget {
               SizedBox(height: 16.h),
               ContainerOfSaveMyLife(
                 firstText: "امراض مزمنة",
-                secondText: "1- مرض سكري",
-                thirdText: "2- مرض سكري",
-                hasThird: true,
+                secondText: "لا توجد بيانات مدخلة",
+                thirdText: "",
+                hasThird: false,
               ),
               SizedBox(height: 16.h),
               ContainerOfSaveMyLife(
                 firstText: "الأدوية الحالية",
-                secondText: "1- اسم الدواء الاول",
-                thirdText: "2- اسم الدواء الثاني",
-                hasThird: true,
+                secondText: health['medications'] as String? ?? 'غير مسجلة',
+                thirdText: "",
+                hasThird: false,
               ),
               SizedBox(height: 16.h),
               ContainerOfSaveMyLife(
                 firstText: "الحساسية",
-                secondText: "1- الحساسية الاولي",
+                secondText: health['allergies'] as String? ?? 'غير مسجلة',
                 thirdText: "",
                 hasThird: false,
               ),
@@ -91,19 +107,22 @@ class SaveMyLifePage extends StatelessWidget {
               ),
               SizedBox(height: 16.h),
               ContainerOfSaveMyLife(
-                firstText: "إسم الشخص الاول",
-                secondText: "+970 8711515515",
+                firstText: "جهة اتصال الطوارئ",
+                secondText:
+                    health['emergency_contact'] as String? ?? 'غير مسجلة',
                 thirdText: "",
                 hasThird: false,
-
               ),
               SizedBox(height: 16.h),
               ContainerOfSaveMyLife(
                 firstText: "إسم الشخص الثاني",
-                secondText: "+970 8711515515",
+                secondText: "غير مسجلة",
                 thirdText: "",
                 hasThird: false,
-
+              ),
+              const Text(
+                'بيانات أدخلها المريض وتحتاج تأكيدًا طبيًا. هذه الشاشة لا ترسل بلاغ إسعاف.',
+                textAlign: TextAlign.end,
               ),
             ],
           ),

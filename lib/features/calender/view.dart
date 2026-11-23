@@ -10,7 +10,8 @@ import 'cubit.dart';
 import 'state.dart';
 
 class CalenderPage extends StatelessWidget {
-  const CalenderPage({super.key});
+  const CalenderPage({super.key, this.slotsForDate});
+  final Future<List<String>> Function(DateTime)? slotsForDate;
 
   @override
   Widget build(BuildContext context) {
@@ -33,22 +34,44 @@ class CalenderPage extends StatelessWidget {
                   TableCalendar(
                     locale: 'en',
                     focusedDay: state.focusedDate,
-                    firstDay: DateTime.utc(2025, 11, 1),
-                    lastDay: DateTime.utc(2030, 12, 31),
+                    firstDay: DateTime(
+                      DateTime.now().year,
+                      DateTime.now().month,
+                      DateTime.now().day,
+                    ),
+                    lastDay: DateTime.now().add(const Duration(days: 365)),
                     startingDayOfWeek: StartingDayOfWeek.sunday,
                     selectedDayPredicate: (day) =>
                         isSameDay(day, state.selectedDate),
-                    onDaySelected: (selected, focused) {
+                    onDaySelected: (selected, focused) async {
                       cubit.selectDate(selected);
                       cubit.changeMonth(focused);
-                      final isAvailable = state.availableDays.any(
-                        (d) => isSameDay(d, selected),
-                      );
-                      if (isAvailable) {
-                        showDialog(
+                      if (slotsForDate == null) return;
+                      try {
+                        final slots = await slotsForDate!(selected);
+                        if (!context.mounted) return;
+                        cubit.availability(selected, slots.isNotEmpty);
+                        final choice = await showDialog<String>(
                           context: context,
-                          builder: (context) => ChooseSuitableDate(),
+                          builder: (context) =>
+                              ChooseSuitableDate(date: selected, slots: slots),
                         );
+                        if (choice != null && context.mounted) {
+                          Navigator.pop(
+                            context,
+                            '${selected.toIso8601String().split('T').first} $choice',
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                e.toString().replaceFirst('Exception: ', ''),
+                              ),
+                            ),
+                          );
+                        }
                       }
                     },
                     onPageChanged: (focused) => cubit.changeMonth(focused),
@@ -120,8 +143,7 @@ class CalenderPage extends StatelessWidget {
                               child: Center(
                                 child: Text(
                                   '${day.day}',
-                                  style:
-                                      TextStyles.font16Weight600OriginBlack,
+                                  style: TextStyles.font16Weight600OriginBlack,
                                 ),
                               ),
                             ),

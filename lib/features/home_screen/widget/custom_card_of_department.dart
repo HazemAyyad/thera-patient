@@ -10,17 +10,18 @@ class CustomCardOfDepartment extends StatelessWidget {
   final bool isRed;
   void Function()? onTap;
 
-   CustomCardOfDepartment({
+  CustomCardOfDepartment({
     super.key,
     required this.text,
     required this.imageText,
     required this.isRed,
-     this.onTap
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(onTap: onTap,
+    return InkWell(
+      onTap: onTap,
       child: Stack(
         children: [
           Image.asset(
@@ -34,8 +35,7 @@ class CustomCardOfDepartment extends StatelessWidget {
           Positioned(
             bottom: 35.h,
             right: 52.w,
-            child: SvgPicture.asset(
-                imageText, width: 55.w, height: 55.h),
+            child: SvgPicture.asset(imageText, width: 55.w, height: 55.h),
           ),
 
           Positioned.fill(

@@ -38,5 +38,10 @@ class CalenderState extends Equatable {
   }
 
   @override
-  List<Object> get props => [selectedDate, focusedDate, availableDays, unavailableDays];
+  List<Object> get props => [
+    selectedDate,
+    focusedDate,
+    availableDays,
+    unavailableDays,
+  ];
 }

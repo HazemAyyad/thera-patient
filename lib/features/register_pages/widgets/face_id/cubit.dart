@@ -1,4 +1,4 @@
-import 'package:bloc/bloc.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dr_hakeem/core/routing/page_router.dart';
 import 'package:dr_hakeem/features/bottom_navigation_bar/view.dart';
 import 'package:dr_hakeem/features/register_pages/widgets/face_id/widgets/biometric_helper.dart';

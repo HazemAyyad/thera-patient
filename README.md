@@ -5,6 +5,13 @@ The Android application ID is `com.thera.patient`. Firebase project: `thera-c1fd
 The logo, launcher icon and native splash reuse the original Laravel THERA asset.
 iOS work is deferred at the user's request.
 
+The original Hakeem layouts in `HazemAyyad/thera-patient` (`c2a079c`) remain
+the design reference: splash/onboarding, three registration steps, home/category
+cards, floating navigation, doctor cards/calendar, profile and medication cards.
+The THERA symbol reuses the original PNG without modifying its colors. New family,
+records and security workflows use Hakeem's existing typography, gradient borders
+and buttons. Visual-review captures can be generated with `THERA_UI_REVIEW_DIR`.
+
 ## Implemented development workflows
 
 - Registration, sign-in, development phone verification and password recovery,
@@ -41,10 +48,12 @@ adb reverse tcp:8000 tcp:8000
 flutter run --dart-define=THERA_API_URL=http://127.0.0.1:8000/api/v1
 ```
 
-The current debug APK is built with the second address. It needs the USB tunnel.
 The default URL is `https://thera.dr-bike.shop/public/api/v1`; it preserves `/public`.
-The patient backend changes have not been deployed to that host yet.
-The last server work configured Firebase credentials only.
+The hosted patient backend was updated to `1fa9e9b`, with five patient migrations.
+That shared test environment uses `APP_ENV=staging`, `APP_DEBUG=false` and both
+patient development flags enabled, as requested. Subsequent local backend changes,
+including `add_personal_information_to_patients_table`, require their own deployment.
+The USB tunnel above is only needed when selecting the local API address.
 
 ## Firebase and notifications
 

@@ -1,15 +1,18 @@
+import '../../core/shared_widgets/thera_logo.dart';
 import 'package:dr_hakeem/features/splash/cubit.dart';
 import 'package:dr_hakeem/features/splash/state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class SplashPage extends StatelessWidget {
-  const SplashPage({super.key});
+  const SplashPage({super.key, this.onComplete});
+  final VoidCallback? onComplete;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => SplashCubit()..startAnimation(context),
+      create: (context) =>
+          SplashCubit()..startAnimation(context, onComplete: onComplete),
       child: BlocBuilder<SplashCubit, SplashState>(
         builder: (context, state) {
           final cubit = context.read<SplashCubit>();
@@ -37,7 +40,6 @@ class SplashPage extends StatelessWidget {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-
                       if (cubit.backgroundColor != Colors.white) ...[
                         Container(
                           width: 320,
@@ -74,11 +76,7 @@ class SplashPage extends StatelessWidget {
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 700),
                         curve: Curves.easeOutBack,
-                        child: Image.asset(
-                          "assets/images/logo.png",
-                          width: cubit.logoSize,
-                          fit: BoxFit.contain,
-                        ),
+                        child: TheraLogo(width: cubit.logoSize),
                       ),
                     ],
                   ),

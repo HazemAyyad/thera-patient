@@ -1,4 +1,3 @@
-import 'package:dr_hakeem/features/lab_details/view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -7,10 +6,8 @@ import 'package:flutter_svg/svg.dart';
 import '../../core/routing/page_router.dart' show MagicRouter;
 import '../../core/shared_widgets/custom_text_form_feild.dart';
 import '../../core/shared_widgets/dropDownButton.dart';
-import '../../core/shared_widgets/pharmacy_card.dart' show PharmacyAndLabCard;
 import '../../core/theming/colors.dart';
 import '../../core/theming/styles.dart';
-import '../bottom_navigation_bar/search/widgets/container_of_lab.dart';
 import 'cubit.dart';
 import 'state.dart';
 
@@ -39,7 +36,7 @@ class LabPage extends StatelessWidget {
                             width: 108.w,
                             height: 32.h,
                             child: DropdownButtonWidget(
-                           //   dropdownColor: AppColors.babyBlueColor,
+                              //   dropdownColor: AppColors.babyBlueColor,
                               radius: 24.sp,
                               hint: "القدس",
                               items: <String>["القدس", "نابلس", "غزة", "رفح"]
@@ -109,33 +106,7 @@ class LabPage extends StatelessWidget {
                     style: TextStyles.font15Weight700Black,
                   ),
                   SizedBox(height: 24.h),
-                  SingleChildScrollView(
-                    reverse: true,
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        ContainerOfLab(
-                          imageText: "assets/images/Ellipse 16.png",
-                          text: "كير لاب",
-                        ),
-                        SizedBox(width: 15.w),
-                        ContainerOfLab(
-                          imageText: "assets/images/Ellipse 15.png",
-                          text: "مختبر النجاح الطبي",
-                        ),
-                        SizedBox(width: 15.w),
-                        ContainerOfLab(
-                          imageText: "assets/images/Ellipse 16.png",
-                          text: "مختبر بيتا الطبي",
-                        ),
-                        SizedBox(width: 15.w),
-                        ContainerOfLab(
-                          imageText: "assets/images/Ellipse 15.png",
-                          text: "دكتور لاب",
-                        ),
-                      ],
-                    ),
-                  ),
+                  const SizedBox(height: 80),
                   SizedBox(height: 24.h),
                   Text(
                     textAlign: TextAlign.end,
@@ -143,57 +114,9 @@ class LabPage extends StatelessWidget {
                     style: TextStyles.font15Weight700Black,
                   ),
                   SizedBox(height: 24.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    onTap: () {
-                      MagicRouter.navigateTo(LabDetailsPage());
-                    },
-                    pharmacyName: "دكتور لاب",
-                    widthOfSpace: 16.w,
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (8).png",
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "مختبر النجاح الطبي",
-                    widthOfSpace: 16.w,
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (9).png",
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "المختبر",
-                    widthOfSpace: 16.w,
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (10).png",
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "مختبر بيتا الطبي",
-                    widthOfSpace: 16.w,
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (12).png",
-                  ),
-                  SizedBox(height: 16.h),
-                  PharmacyAndLabCard(
-                    width: 345.w,
-                    pharmacyName: "كير لاب",
-                    widthOfSpace: 16.w,
-                    height: 77.h,
-                    imageHeight: 69.w,
-                    imageWidth: 69.w,
-                    imageUrl: "assets/images/Rectangle 19 (13).png",
+                  const Text(
+                    'خدمات المختبرات غير مفعّلة حاليًا',
+                    textAlign: TextAlign.end,
                   ),
                 ],
               );

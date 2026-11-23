@@ -1,4 +1,4 @@
-import 'package:bloc/bloc.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dr_hakeem/features/register_pages/widgets/set_finger_print_view/state.dart';
 import 'package:local_auth/local_auth.dart';
 

@@ -1,11 +1,12 @@
 import 'package:dr_hakeem/core/routing/page_router.dart';
 import 'package:dr_hakeem/core/shared_widgets/custom_button.dart';
 import 'package:dr_hakeem/core/theming/colors.dart';
-import 'package:dr_hakeem/features/login/view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../../core/theming/styles.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/services/patient_session.dart';
 
 class LogOut extends StatelessWidget {
   const LogOut({super.key});
@@ -13,7 +14,8 @@ class LogOut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Dialog(backgroundColor: AppColors.whiteColor,
+      child: Dialog(
+        backgroundColor: AppColors.whiteColor,
         insetPadding: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14.sp),
@@ -38,7 +40,9 @@ class LogOut extends StatelessWidget {
                       child: CustomButton(
                         borderColor: AppColors.redColor,
                         borderWidth: 1.w,
-                        onPressed: (){MagicRouter.pop();},
+                        onPressed: () {
+                          MagicRouter.pop();
+                        },
                         width: 140.w,
                         radius: 20.sp,
                         height: 32.h,
@@ -50,8 +54,8 @@ class LogOut extends StatelessWidget {
                     SizedBox(width: 16.w),
                     Expanded(
                       child: CustomButton(
-                        onPressed: (){
-                          MagicRouter.navigateTo(LoginPage());
+                        onPressed: () async {
+                          await context.read<PatientSession>().logout();
                         },
                         width: 140.w,
                         radius: 20.sp,

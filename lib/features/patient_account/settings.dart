@@ -1,3 +1,4 @@
+import '../../core/shared_widgets/patient_panel.dart';
 import '../../core/localization/patient_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
@@ -170,7 +171,7 @@ class _PatientSettingsPageState extends State<PatientSettingsPage> {
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
         ),
         for (final session in sessions)
-          Card(
+          PatientPanel(
             child: ListTile(
               title: PatientText('${session['name']}'),
               subtitle: PatientText(

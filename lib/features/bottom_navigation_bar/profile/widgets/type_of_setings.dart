@@ -19,7 +19,8 @@ class TypeOfSettings extends StatelessWidget {
     this.imageUrl,
     this.iconWidth,
     this.iconHeight,
-    this.isRed, this.onTap,
+    this.isRed,
+    this.onTap,
   });
 
   @override

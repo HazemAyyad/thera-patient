@@ -73,7 +73,9 @@ class FaceIDBottomSheet {
                             child: CustomButton(
                               text: "إستخدم بصمة الوجه",
                               onPressed: () {
-                                context.read<FaceIDCubit>().authenticateFaceId();
+                                context
+                                    .read<FaceIDCubit>()
+                                    .authenticateFaceId();
                               },
                             ),
                           ),
@@ -86,6 +88,5 @@ class FaceIDBottomSheet {
       },
     );
     return null;
-
   }
 }

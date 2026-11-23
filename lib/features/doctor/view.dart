@@ -1,341 +1,314 @@
-import 'package:dr_hakeem/core/routing/page_router.dart';
-import 'package:dr_hakeem/core/shared_widgets/custom_button_with_radial_gradiant.dart';
-import 'package:dr_hakeem/core/shared_widgets/custom_no_color_with_icon_in_end.dart';
-import 'package:dr_hakeem/core/shared_widgets/dropDownButton.dart';
-import 'package:dr_hakeem/features/doctor_details/view.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-
-import '../../core/shared_widgets/custom_text_form_feild.dart'
-    show CustomTextFormFeild;
-import '../../core/theming/colors.dart' show AppColors;
-import '../../core/theming/styles.dart' show TextStyles;
-import '../bottom_navigation_bar/search/widgets/container_of_lab.dart';
+import '../../core/routing/page_router.dart';
+import '../../core/services/patient_session.dart';
+import '../../core/shared_widgets/custom_text_form_feild.dart';
+import '../../core/shared_widgets/custom_no_color_with_icon_in_end.dart';
+import '../../core/shared_widgets/dropDownButton.dart';
+import '../../core/theming/styles.dart';
+import '../../core/theming/colors.dart';
+import '../../core/localization/patient_strings.dart';
 import '../bottom_navigation_bar/search/widgets/name_and_image_of_doctor.dart';
-import 'cubit.dart';
-import 'state.dart';
+import '../doctor_details/view.dart';
 
-class DoctorPage extends StatelessWidget {
-  const DoctorPage({super.key});
+class DoctorPage extends StatefulWidget {
+  const DoctorPage({super.key, this.searchTab = false, this.patient});
+  final bool searchTab;
+  final Map<String, dynamic>? patient;
+  @override
+  State<DoctorPage> createState() => _DoctorPageState();
+}
+
+class _DoctorPageState extends State<DoctorPage> {
+  final search = TextEditingController();
+  List<dynamic> services = [], cities = [], specialties = [];
+  String? city, error;
+  int? specialty;
+  int page = 1, lastPage = 1;
+  bool busy = false;
+  @override
+  void initState() {
+    super.initState();
+    load(filters: true);
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> load({bool filters = false}) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final api = context.read<PatientSession>().api;
+      final result = await api.request(
+        'GET',
+        'doctors?q=${Uri.encodeQueryComponent(search.text.trim())}&page=$page${city == null ? '' : '&city=${Uri.encodeQueryComponent(city!)}'}${specialty == null ? '' : '&specialty_id=$specialty'}',
+      );
+      final options = filters
+          ? (await api.request('GET', 'doctor-filters'))['data'] as Map
+          : null;
+      if (mounted) {
+        setState(() {
+          services = result['data'] as List;
+          lastPage = (result['meta']['last_page'] as num).toInt();
+          if (options != null) {
+            cities = options['cities'] as List;
+            specialties = options['specialties'] as List;
+          }
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => error = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (BuildContext context) => DoctorCubit(),
+    final groups = <int, List<Map<String, dynamic>>>{};
+    for (final service in services) {
+      groups
+          .putIfAbsent((service['doctor']['id'] as num).toInt(), () => [])
+          .add(Map<String, dynamic>.from(service as Map));
+    }
+    final doctors = groups.values.toList();
+    Widget card(List<Map<String, dynamic>> group) {
+      final doctor = group.first['doctor'] as Map;
+      return InkWell(
+        onTap: () => MagicRouter.navigateTo(
+          DoctorDetailsPage(services: group, patient: widget.patient),
+        ),
+        child: NameAndImageOfDoctor(
+          textName: doctor['name'] as String,
+          textSpecialty: doctor['professional_title'] as String? ?? '',
+          portrait: Container(
+            width: 164.w,
+            height: 184.h,
+            decoration: BoxDecoration(
+              color: AppColors.babyBlueColor,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(
+              Icons.person_outline,
+              size: 64,
+              color: AppColors.blueColor,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Directionality(
+      textDirection: TextDirection.ltr,
       child: Scaffold(
         body: SafeArea(
-          child: BlocBuilder<DoctorCubit, DoctorState>(
-            builder: (context, state) {
-              final cubit = BlocProvider.of<DoctorCubit>(context);
-
-              return ListView(
-                padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 24.h),
+          child: ListView(
+            padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 24.h),
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          SizedBox(
-                            width: 108.w,
-                            height: 32.h,
-                            child: DropdownButtonWidget(
-                              radius: 24.sp,
-                              hint: "القدس",
-                              items: <String>["القدس", "نابلس", "غزة", "رفح"]
-                                  .map((String value) {
-                                    return DropdownMenuItem<String>(
-                                      value: value,
-                                      child: Text(value),
-                                    );
-                                  })
-                                  .toList(),
-                              onChanged: cubit.onChanged,
-                              selectedGender: cubit.selectedGender,
+                      SizedBox(
+                        width: 108.w,
+                        height: 32.h,
+                        child: DropdownButtonWidget(
+                          radius: 24.sp,
+                          hint: 'كل المدن'.tr(context),
+                          selectedGender: city,
+                          items: [
+                            DropdownMenuItem<String>(
+                              value: '',
+                              child: PatientText('كل المدن'),
                             ),
-                          ),
-                          SizedBox(width: 10.w),
-                          Text(
-                            "المدينة",
-                            style: TextStyles.font13Weight400LightenGrey,
-                          ),
-                        ],
+                            for (final value in cities)
+                              DropdownMenuItem<String>(
+                                value: value.toString(),
+                                child: Text(value.toString()),
+                              ),
+                          ],
+                          onChanged: busy
+                              ? null
+                              : (value) {
+                                  setState(
+                                    () => city = value == '' ? null : value,
+                                  );
+                                  page = 1;
+                                  load();
+                                },
+                        ),
                       ),
-                      SizedBox(width: 24.w),
-                      Row(
-                        children: [
-                          Text(
-                            "قائمة الأطباء",
+                      SizedBox(width: 10.w),
+                      PatientText(
+                        'المدينة',
+                        style: TextStyles.font13Weight400LightenGrey,
+                      ),
+                    ],
+                  ),
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: PatientText(
+                            widget.searchTab ? 'البحث' : 'قائمة الأطباء',
                             style: TextStyles.font20Weight700Black,
                           ),
+                        ),
+                        if (!widget.searchTab) ...[
                           const SizedBox(width: 8),
                           InkWell(
-                            onTap: () {
-                              MagicRouter.pop();
-                            },
+                            onTap: () => Navigator.pop(context),
                             child: SvgPicture.asset(
-                              "assets/svgs/weui_arrow-filled (1).svg",
+                              'assets/svgs/weui_arrow-filled (1).svg',
                               width: 13.5.w,
                               height: 27.h,
                             ),
                           ),
                         ],
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 20.h),
-                  CustomTextFormFeild(
-                    hint: "أبحث عن الخدمة المناسبة لك",
-                    fillColor: AppColors.whiteColor,
-                    suffixIcon: Padding(
-                      padding: EdgeInsets.all(8.0.sp),
-                      child: SvgPicture.asset("assets/svgs/Group 34955.svg"),
-                    ),
-                    prefixIcon: Padding(
-                      padding: EdgeInsets.all(8.0.sp),
-                      child: SvgPicture.asset(
-                        "assets/svgs/maki_doctor.svg",
-                        width: 24,
-                        height: 24,
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 21.h),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    reverse: true,
-                    physics: const ClampingScrollPhysics(),
-
-                    child: Row(
-                      children: [
-                        CustomNoColorWithIconInEnd(
-                          text: "باطنة",
-                          width: 105.w,
-                          height: 38.h,
-                        ),
-                        SizedBox(width: 8.w),
-                        CustomNoColorWithIconInEnd(
-                          text: "أنف وحنجرة",
-                          width: 105.w,
-                          height: 38.h,
-                          hasImage: true,
-                        ),
-                        SizedBox(width: 8.w),
-                        CustomNoColorWithIconInEnd(
-                          text: "طب اطفال",
-                          width: 105.w,
-                          height: 38.h,
-                        ),
-                        SizedBox(width: 8.w),
-                        CustomNoColorWithIconInEnd(
-                          text: "طب عيون",
-                          iconImage: "assets/svgs/Group 00 (4).svg",
-                          width: 105.w,
-                          height: 38.h,
-                          hasImage: true,
-                        ),
-                        SizedBox(width: 8.w),
-
-                        SizedBox(width: 8.w),
-                        CustomNoColorWithIconInEnd(
-                          text: "طب أسنان",
-                          hasImage: true,
-                          width: 105.w,
-                          height: 38.h,
-                          iconImage: "assets/svgs/Group 00 (3).svg",
-                        ),
-                        SizedBox(width: 8.w),
-                        CustomNoColorWithIconInEnd(
-                          width: 105.w,
-                          height: 38.h,
-                          text: "طب عام",
-                          hasImage: true,
-                          iconImage: "assets/svgs/Group 00 (2).svg",
-                        ),
-                        SizedBox(width: 8.w),
-                        CustomButtonWithRadialGradiant(
-                          text: "الكل",
-                          width: 105.w,
-                          height: 38.h,
-                        ),
                       ],
                     ),
-                  ),
-                  SizedBox(height: 16.h),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
-                    children: [
-                      Text(
-                        "عرض الكل",
-                        style: TextStyles.font11Weight400LightenGrey,
-                      ),
-                      Text(
-                        "أفضل الأطباء",
-                        style: TextStyles.font15Weight700Black,
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
-                  Row(
-                    children: [
-                      NameAndImageOfDoctor(
-                        height: 191.h,
-                        width: 173.w,
-                        SizedBoxHeight: 9.h,
-                        textName: "د. محمد علي",
-                        textSpecialty: "طبيب عام",
-                        imageUrl: "assets/images/Group 55.png",
-                      ),
-                      SizedBox(width: 8.w),
-                      InkWell(
-                        onTap: () {
-                          MagicRouter.navigateTo(DoctorDetailsPage());
-                        },
-                        child: NameAndImageOfDoctor(),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
-                    children: [
-                      Text(
-                        "عرض الكل",
-                        style: TextStyles.font11Weight400LightenGrey,
-                      ),
-                      Text(
-                        "أفضل أطباء الأسنان",
-                        style: TextStyles.font15Weight700Black,
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
-                  SingleChildScrollView(
-                    reverse: true,
-                    physics: const ClampingScrollPhysics(),
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        NameAndImageOfDoctor(textSpecialty: "طبيب أسنان"),
-                        SizedBox(width: 16.w),
-                        NameAndImageOfDoctor(
-                          height: 191.h,
-                          width: 173.w,
-                          SizedBoxHeight: 9.h,
-
-                          textSpecialty: "طبيب أسنان",
-                          imageUrl: "assets/images/Group 55.png",
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: 16.h),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
-                    children: [
-                      Text(
-                        "عرض الكل",
-                        style: TextStyles.font11Weight400LightenGrey,
-                      ),
-                      Text(
-                        "أفضل أطباء العيون",
-                        style: TextStyles.font15Weight700Black,
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
-                  Row(
-                    children: [
-                      NameAndImageOfDoctor(
-                        height: 191.h,
-                        width: 173.w,
-                        SizedBoxHeight: 9.h,
-                        textName: "د. محمد علي",
-                        textSpecialty: "طبيب عيون",
-                        imageUrl: "assets/images/Group 55.png",
-                      ),
-                      SizedBox(width: 8.w),
-                      NameAndImageOfDoctor(textSpecialty: "طبيب عيون"),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
-                    children: [
-                      Text(
-                        "عرض الكل",
-                        style: TextStyles.font11Weight400LightenGrey,
-                      ),
-                      Text(
-                        "أفضل أطباء الأطفال",
-                        style: TextStyles.font15Weight700Black,
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
-                  SingleChildScrollView(
-                    reverse: true,
-                    physics: const ClampingScrollPhysics(),
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        NameAndImageOfDoctor(textSpecialty: "طبيب أطفال"),
-                        SizedBox(width: 16.w),
-                        NameAndImageOfDoctor(
-                          height: 191.h,
-                          width: 173.w,
-                          SizedBoxHeight: 9.h,
-                          textName: "د. محمد علي",
-                          textSpecialty: "طبيب أطفال",
-                          imageUrl: "assets/images/Group 55.png",
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: 16.h),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
-                    children: [
-                      Text(
-                        "عرض الكل",
-                        style: TextStyles.font11Weight400LightenGrey,
-                      ),
-                      Text(
-                        "أفضل أطباء الأنف والحنجرة",
-                        style: TextStyles.font15Weight700Black,
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
-                  Row(
-                    children: [
-                      NameAndImageOfDoctor(
-                        height: 191.h,
-                        width: 173.w,
-                        SizedBoxHeight: 9.h,
-                        textName: "د. محمد علي",
-                        textSpecialty: "طبيب أنف وحنجرة",
-                        imageUrl: "assets/images/Group 55.png",
-                      ),
-                      SizedBox(width: 8.w),
-                      NameAndImageOfDoctor(textSpecialty: "طبيب أنف وحنجرةن"),
-                    ],
                   ),
                 ],
-              );
-            },
+              ),
+              SizedBox(height: 20.h),
+              CustomTextFormFeild(
+                controller: search,
+                hint: 'أبحث عن الخدمة المناسبة لك'.tr(context),
+                fillColor: AppColors.whiteColor,
+                onFieldSubmitted: (_) {
+                  page = 1;
+                  load();
+                },
+                suffixIcon: IconButton(
+                  onPressed: busy
+                      ? null
+                      : () {
+                          page = 1;
+                          load();
+                        },
+                  icon: SvgPicture.asset('assets/svgs/Group 34955.svg'),
+                ),
+                prefixIcon: Padding(
+                  padding: EdgeInsets.all(8.sp),
+                  child: SvgPicture.asset(
+                    'assets/svgs/maki_doctor.svg',
+                    width: 24,
+                    height: 24,
+                  ),
+                ),
+              ),
+              SizedBox(height: 21.h),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: Row(
+                  children: [
+                    CustomNoColorWithIconInEnd(
+                      text: 'كل التخصصات'.tr(context),
+                      width: 105.w,
+                      height: 38.h,
+                      onPressed: busy
+                          ? null
+                          : () {
+                              specialty = null;
+                              page = 1;
+                              load();
+                            },
+                    ),
+                    for (final item in specialties) ...[
+                      SizedBox(width: 8.w),
+                      CustomNoColorWithIconInEnd(
+                        text:
+                            (Localizations.localeOf(context).languageCode ==
+                                        'en'
+                                    ? item['name_en']
+                                    : item['name_ar'])
+                                as String,
+                        width: 130.w,
+                        height: 38.h,
+                        onPressed: busy
+                            ? null
+                            : () {
+                                specialty = (item['id'] as num).toInt();
+                                page = 1;
+                                load();
+                              },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              SizedBox(height: 24.h),
+              if (busy) const LinearProgressIndicator(),
+              if (error != null)
+                PatientText(
+                  error!,
+                  style: const TextStyle(color: AppColors.redColor),
+                ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: PatientText(
+                  'أفضل الأطباء',
+                  style: TextStyles.font15Weight700Black,
+                ),
+              ),
+              SizedBox(height: 16.h),
+              if (!busy && doctors.isEmpty)
+                const PatientText('لا توجد خدمات متاحة مطابقة للبحث'),
+              for (var i = 0; i < doctors.length; i += 2) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: card(doctors[i])),
+                    SizedBox(width: 16.w),
+                    Expanded(
+                      child: i + 1 < doctors.length
+                          ? card(doctors[i + 1])
+                          : const SizedBox(),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 24.h),
+              ],
+              if (lastPage > 1)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: busy || page <= 1
+                          ? null
+                          : () {
+                              page--;
+                              load();
+                            },
+                      child: const PatientText('السابق'),
+                    ),
+                    Text('$page / $lastPage'),
+                    TextButton(
+                      onPressed: busy || page >= lastPage
+                          ? null
+                          : () {
+                              page++;
+                              load();
+                            },
+                      child: const PatientText('التالي'),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 90),
+            ],
           ),
         ),
       ),

@@ -14,7 +14,13 @@ import '../../register_pages/first_register_screen/view.dart';
 class OnboardingThirdScreen extends StatelessWidget {
   final PageController controller;
 
-  const OnboardingThirdScreen({super.key, required this.controller});
+  const OnboardingThirdScreen({
+    super.key,
+    required this.controller,
+    this.onRegister,
+    this.onLogin,
+  });
+  final VoidCallback? onRegister, onLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -24,9 +30,11 @@ class OnboardingThirdScreen extends StatelessWidget {
           padding: EdgeInsets.symmetric(vertical: 24.h, horizontal: 24.w),
           children: [
             InkWell(
-              onTap: () {
-                MagicRouter.navigateTo(FirstRegisterPage());
-              },
+              onTap:
+                  onRegister ??
+                  () {
+                    MagicRouter.navigateTo(FirstRegisterPage());
+                  },
               child: Text("تخطي", style: TextStyles.font16Weight400Green),
             ),
             SizedBox(height: 80.h),
@@ -81,14 +89,17 @@ class OnboardingThirdScreen extends StatelessWidget {
 
             CustomButton(
               text: "تسجيل الدخول",
-              onPressed: () => MagicRouter.navigateTo(LoginPage()),
+              onPressed:
+                  onLogin ?? () => MagicRouter.navigateTo(const LoginPage()),
             ),
 
             SizedBox(height: 20.h),
 
             CustomNoColoredButton(
               text: "إنشاء حساب جديد",
-              onPressed: () => MagicRouter.navigateTo(FirstRegisterPage()),
+              onPressed:
+                  onRegister ??
+                  () => MagicRouter.navigateTo(const FirstRegisterPage()),
             ),
           ],
         ),

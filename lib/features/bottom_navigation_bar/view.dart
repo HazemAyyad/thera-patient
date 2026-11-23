@@ -84,6 +84,7 @@ class BottomNavigationBarPage extends StatelessWidget {
     final cubit = context.read<BottomNavigationBarCubit>();
 
     return GestureDetector(
+      key: ValueKey('navigation_$index'),
       onTap: () => cubit.updateIndex(index),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),

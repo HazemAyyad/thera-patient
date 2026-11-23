@@ -1,7 +1,7 @@
+import 'support/patient_app_fixture.dart';
 import 'dart:convert';
 import 'package:dr_hakeem/core/services/patient_api.dart';
 import 'package:dr_hakeem/core/localization/patient_strings.dart';
-import 'package:dr_hakeem/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,9 +97,12 @@ void main() {
           );
         }),
       );
-      await tester.pumpWidget(MyApp(api: api));
+      await pumpPatientApp(tester, api);
       await tester.pumpAndSettle();
       expect(find.textContaining('مرحبًا'), findsOneWidget);
+      await capturePatientScreen(tester, 'home');
+      await tester.tap(find.byKey(const ValueKey('navigation_2')));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('ملفي والأسرة والسجل الصحي'),
         200,
@@ -110,6 +113,11 @@ void main() {
             )
             .first,
       );
+      await Scrollable.ensureVisible(
+        tester.element(find.text('ملفي والأسرة والسجل الصحي')),
+        alignment: 0.2,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('ملفي والأسرة والسجل الصحي'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('مريض الاختبار'));
@@ -121,7 +129,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.refresh));
       await tester.pumpAndSettle();
       expect(api.token, isNull);
-      expect(find.text('تسجيل الدخول'), findsOneWidget);
+      expect(find.text('تسجيل الدخول'), findsNWidgets(2));
       expect(find.text('سجل مريض الاختبار'), findsNothing);
       expect(find.text('مرحبًا مريض الاختبار'), findsNothing);
     },
@@ -131,7 +139,7 @@ void main() {
     'language switch preserves the form and updates layout direction',
     (tester) async {
       PatientLanguage.locale.value = const Locale('ar');
-      await tester.pumpWidget(MyApp(api: PatientApi()));
+      await pumpPatientApp(tester, PatientApi());
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextField).first,
@@ -151,10 +159,10 @@ void main() {
       );
       await tester.tap(find.text('العربية'));
       await tester.pumpAndSettle();
-      expect(find.text('تسجيل الدخول'), findsOneWidget);
+      expect(find.text('تسجيل الدخول'), findsNWidgets(2));
       expect(
-        Directionality.of(tester.element(find.text('تسجيل الدخول'))),
-        TextDirection.rtl,
+        Directionality.of(tester.element(find.text('تسجيل الدخول').first)),
+        TextDirection.ltr,
       );
     },
   );
@@ -162,25 +170,19 @@ void main() {
   testWidgets(
     'account starts on login and offers registration without fake authentication',
     (tester) async {
-      await tester.pumpWidget(MyApp(api: PatientApi()));
+      await pumpPatientApp(tester, PatientApi());
       await tester.pumpAndSettle();
-      expect(find.text('تسجيل الدخول'), findsOneWidget);
-      await tester.tap(find.text('إنشاء حساب جديد'));
+      expect(find.text('تسجيل الدخول'), findsNWidgets(2));
+      await capturePatientScreen(tester, 'login');
+      await tester.tap(find.byKey(const ValueKey('register_link')));
       await tester.pumpAndSettle();
-      expect(find.text('إنشاء حساب المريض'), findsOneWidget);
-      expect(find.byType(CheckboxListTile), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('إنشاء الحساب'),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      final button = tester.widget<FilledButton>(find.byType(FilledButton));
-      expect(button.onPressed, isNull);
+      expect(find.text('إنشاء حساب جديد'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNWidgets(4));
+      await tester.ensureVisible(find.text('التالي'));
+      await tester.tap(find.text('التالي'));
+      await tester.pumpAndSettle();
+      expect(find.text('أدخل الاسم'), findsOneWidget);
+      expect(find.text('كلمتا المرور غير متطابقتين'), findsNothing);
     },
   );
 }

@@ -1,3 +1,6 @@
+import '../../../../../core/services/patient_session.dart';
+import '../../../../patient_account/account_forms.dart';
+import '../../../../../core/localization/patient_strings.dart';
 import 'package:birth_picker/birth_picker.dart';
 import 'package:dr_hakeem/core/shared_widgets/dropDownButton.dart';
 import 'package:flutter/material.dart';
@@ -19,8 +22,10 @@ class SocialInformationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final session = context.watch<PatientSession>();
     return BlocProvider(
-      create: (BuildContext context) => SocialInformationCubit(),
+      create: (BuildContext context) =>
+          SocialInformationCubit()..restore(session.patient),
       child: Scaffold(
         body: SafeArea(
           child: BlocBuilder<SocialInformationCubit, SocialInformationState>(
@@ -29,6 +34,12 @@ class SocialInformationPage extends StatelessWidget {
               return ListView(
                 padding: EdgeInsets.symmetric(vertical: 24.h, horizontal: 24.w),
                 children: [
+                  if (session.state.busy) const LinearProgressIndicator(),
+                  if (session.state.error != null)
+                    PatientText(
+                      session.state.error!,
+                      style: const TextStyle(color: Colors.red),
+                    ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
@@ -66,16 +77,10 @@ class SocialInformationPage extends StatelessWidget {
                       ),
                       child: BirthPicker(
                         textStyle: TextStyles.font15Weight400LightenGrey,
-                        initialDate: DateTime(2000, 1, 1),
+                        initialDate: cubit.birthDate,
                         icon: SvgPicture.asset("assets/svgs/uil_calender.svg"),
                         onChanged: (dateTime) {
-                          if (dateTime != null) {
-                            print(
-                              'Selected Date: ${dateTime.toIso8601String()}',
-                            );
-                          } else {
-                            print('Invalid Date');
-                          }
+                          cubit.birthDate = dateTime;
                         },
                       ),
                     ),
@@ -119,6 +124,7 @@ class SocialInformationPage extends StatelessWidget {
                     children: [
                       Expanded(
                         child: CustomTextFormFeild(
+                          controller: cubit.town,
                           radius: 8.sp,
                           fillColor: AppColors.babyBlueColor,
 
@@ -147,6 +153,7 @@ class SocialInformationPage extends StatelessWidget {
                   ),
 
                   CustomTextFormFeild(
+                    controller: cubit.address,
                     upperText: "العنوان",
                     radius: 8.sp,
                     fillColor: AppColors.babyBlueColor,
@@ -177,6 +184,8 @@ class SocialInformationPage extends StatelessWidget {
                     }).toList(),
                   ),
                   CustomTextFormFeild(
+                    controller: cubit.phone,
+                    isReadOnly: true,
                     starText: "",
                     upperText: "رقم هاتف محمول",
                     radius: 8.sp,
@@ -185,6 +194,7 @@ class SocialInformationPage extends StatelessWidget {
                     hint: "مثال: 12457895102 966+",
                   ),
                   CustomTextFormFeild(
+                    controller: cubit.alternativePhone,
                     starText: "",
                     upperText: "رقم هاتف بديل",
                     radius: 8.sp,
@@ -193,7 +203,30 @@ class SocialInformationPage extends StatelessWidget {
                     hint: "مثال: 1236547890 966+",
                   ),
                   SizedBox(height: 20.h),
-                  CustomButton(text: "حفظ التعديلات", onPressed: () {}),
+                  CustomButton(
+                    text: "حفظ التعديلات",
+                    onPressed: session.state.busy
+                        ? null
+                        : () => savePatientProfile(context, {
+                            'birth_date': cubit.birthDate
+                                ?.toIso8601String()
+                                .split('T')
+                                .first,
+                            'gender': cubit.selectedGender == 'ذكر'
+                                ? 'male'
+                                : cubit.selectedGender == null
+                                ? 'unspecified'
+                                : 'female',
+                            'address': cubit.address.text.trim(),
+                            'personal_information': {
+                              'governorate': cubit.selectedGenderGovernorate,
+                              'town': cubit.town.text.trim(),
+                              'marital_status': cubit.selectedGenderSocialState,
+                              'alternative_phone': cubit.alternativePhone.text
+                                  .trim(),
+                            },
+                          }),
+                  ),
                 ],
               );
             },

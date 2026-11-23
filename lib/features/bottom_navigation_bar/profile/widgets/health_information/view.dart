@@ -1,16 +1,19 @@
+import '../../../../../core/services/patient_session.dart';
+import '../../../../patient_account/account_forms.dart';
+import '../../../../patient_account/settings.dart';
+import '../../../../../core/localization/patient_strings.dart';
 import 'package:dr_hakeem/core/routing/page_router.dart';
 import 'package:dr_hakeem/core/shared_widgets/custom_button.dart';
-import 'package:dr_hakeem/features/register_pages/widgets/face_id/view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart' show SvgPicture;
 
 import '../../../../../core/shared_widgets/custom_no_colored_button.dart';
+import '../../../../../core/shared_widgets/custom_text_form_feild.dart';
+import '../../../../../core/theming/colors.dart';
 import '../../../../../core/shared_widgets/dropDownButton.dart';
 import '../../../../../core/theming/styles.dart';
-import '../../../../register_pages/widgets/set_finger_print_view/view.dart'
-    show SetFingerPrintBottomSheet;
 import 'cubit.dart';
 import 'state.dart';
 
@@ -19,8 +22,11 @@ class HealthInformationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final session = context.watch<PatientSession>();
     return BlocProvider(
-      create: (BuildContext context) => HealthInformationCubit(),
+      create: (BuildContext context) =>
+          HealthInformationCubit()
+            ..restore(session.patient['health_information'] as Map? ?? {}),
       child: Scaffold(
         body: SafeArea(
           child: BlocBuilder<HealthInformationCubit, HealthInformationState>(
@@ -29,6 +35,12 @@ class HealthInformationPage extends StatelessWidget {
               return ListView(
                 padding: EdgeInsets.symmetric(vertical: 24.h, horizontal: 24.w),
                 children: [
+                  if (session.state.busy) const LinearProgressIndicator(),
+                  if (session.state.error != null)
+                    PatientText(
+                      session.state.error!,
+                      style: const TextStyle(color: Colors.red),
+                    ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
@@ -84,7 +96,9 @@ class HealthInformationPage extends StatelessWidget {
                     hasImage: true,
                     text: "بصمة الأصبع",
                     onPressed: () {
-                      SetFingerPrintBottomSheet.show(context);
+                      MagicRouter.navigateTo(
+                        PatientSettingsPage(api: session.api),
+                      );
                     },
                   ),
                   SizedBox(height: 32.h),
@@ -93,26 +107,44 @@ class HealthInformationPage extends StatelessWidget {
                     hasImage: true,
                     text: "بصمة الوجه",
                     onPressed: () async {
-                      bool? success = await FaceIDBottomSheet.show(context);
-                      if (success == true) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("Access granted"),
-                            backgroundColor: Colors.green,
-                          ),
-                        );
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("Access denied"),
-                            backgroundColor: Colors.red,
-                          ),
-                        );
-                      }
+                      MagicRouter.navigateTo(
+                        PatientSettingsPage(api: session.api),
+                      );
                     },
                   ),
                   SizedBox(height: 32.h),
-                  CustomButton(text: "حفظ التعديلات", onPressed: () {}),
+                  for (final field in <(String, TextEditingController)>[
+                    ('الحساسيات التي أدخلتها بنفسك', cubit.allergies),
+                    ('الأدوية الشخصية', cubit.medications),
+                    ('التاريخ العائلي', cubit.familyHistory),
+                    ('جهة اتصال الطوارئ', cubit.emergency),
+                  ]) ...[
+                    CustomTextFormFeild(
+                      controller: field.$2,
+                      upperText: field.$1.tr(context),
+                      radius: 8,
+                      fillColor: AppColors.babyBlueColor,
+                    ),
+                    SizedBox(height: 16.h),
+                  ],
+                  CustomButton(
+                    text: "حفظ التعديلات",
+                    onPressed: session.state.busy
+                        ? null
+                        : () => savePatientProfile(context, {
+                            'health_information': {
+                              ...(session.patient['health_information']
+                                      as Map? ??
+                                  {}),
+                              'blood_group':
+                                  cubit.selectedGenderBloodGroups ?? '',
+                              'allergies': cubit.allergies.text.trim(),
+                              'medications': cubit.medications.text.trim(),
+                              'family_history': cubit.familyHistory.text.trim(),
+                              'emergency_contact': cubit.emergency.text.trim(),
+                            },
+                          }),
+                  ),
                 ],
               );
             },

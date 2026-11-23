@@ -6,7 +6,7 @@ import '../theming/styles.dart';
 
 class DropdownButtonWidget extends StatelessWidget {
   final String? selectedGender;
-  final void Function(String?) onChanged;
+  final void Function(String?)? onChanged;
   final String hint;
   final List<DropdownMenuItem<String>>? items;
   final double? radius;

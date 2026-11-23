@@ -1,11 +1,9 @@
+import '../../../core/services/patient_session.dart';
+import '../../doctor_details/view.dart';
 import 'package:dr_hakeem/core/routing/page_router.dart';
 import 'package:dr_hakeem/core/shared_widgets/custom_text_form_feild.dart';
-import 'package:dr_hakeem/features/bottom_navigation_bar/search/widgets/container_of_lab.dart';
 import 'package:dr_hakeem/features/bottom_navigation_bar/search/widgets/name_and_image_of_doctor.dart';
-import 'package:dr_hakeem/core/shared_widgets/pharmacy_card.dart';
 import 'package:dr_hakeem/features/doctor/view.dart';
-import 'package:dr_hakeem/features/lab/view.dart';
-import 'package:dr_hakeem/features/pharmacy/view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -24,13 +22,46 @@ class SearchPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final session = context.read<PatientSession>();
     return BlocProvider(
-      create: (BuildContext context) => SearchCubit(),
+      create: (BuildContext context) => SearchCubit()..load(session.api),
       child: Scaffold(
         body: SafeArea(
           child: BlocBuilder<SearchCubit, SearchState>(
             builder: (context, state) {
               final cubit = BlocProvider.of<SearchCubit>(context);
+              Widget doctorCard(int index) {
+                if (index >= cubit.services.length) {
+                  return SizedBox(width: 164.w, height: 184.h);
+                }
+                final service = cubit.services[index] as Map;
+                final doctor = service['doctor'] as Map;
+                final group = cubit.services
+                    .where((row) => row['doctor']['id'] == doctor['id'])
+                    .map((row) => Map<String, dynamic>.from(row as Map))
+                    .toList();
+                return InkWell(
+                  onTap: () => MagicRouter.navigateTo(
+                    DoctorDetailsPage(services: group),
+                  ),
+                  child: NameAndImageOfDoctor(
+                    textName: doctor['name'] as String,
+                    textSpecialty:
+                        doctor['professional_title'] as String? ?? '',
+                    portrait: Container(
+                      width: 164.w,
+                      height: 184.h,
+                      color: AppColors.babyBlueColor,
+                      child: const Icon(
+                        Icons.person_outline,
+                        size: 64,
+                        color: AppColors.blueColor,
+                      ),
+                    ),
+                  ),
+                );
+              }
+
               return ListView(
                 padding: EdgeInsets.symmetric(vertical: 20.h, horizontal: 20.w),
                 children: [
@@ -43,10 +74,8 @@ class SearchPage extends StatelessWidget {
                         child: DropdownButtonWidget(
                           //   dropdownColor: AppColors.babyBlueColor,
                           radius: 24.sp,
-                          hint: "القدس",
-                          items: <String>["القدس", "نابلس", "غزة", "رفح"].map((
-                            String value,
-                          ) {
+                          hint: "كل المدن",
+                          items: cubit.cities.map((String value) {
                             return DropdownMenuItem<String>(
                               value: value,
                               child: Text(value),
@@ -63,8 +92,16 @@ class SearchPage extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (cubit.busy) const LinearProgressIndicator(),
+                  if (cubit.error != null)
+                    Text(
+                      cubit.error!,
+                      style: const TextStyle(color: AppColors.redColor),
+                    ),
                   SizedBox(height: 15.h),
                   CustomTextFormFeild(
+                    controller: cubit.search,
+                    onFieldSubmitted: (_) => cubit.load(session.api),
                     // width: 345.w,
                     // height:48.h ,
                     hint: "أبحث عن الخدمة المناسبة لك",
@@ -140,9 +177,9 @@ class SearchPage extends StatelessWidget {
                   SizedBox(height: 20.h),
                   Row(
                     children: [
-                      NameAndImageOfDoctor(),
+                      Expanded(child: doctorCard(0)),
                       SizedBox(width: 20.w),
-                      NameAndImageOfDoctor(),
+                      Expanded(child: doctorCard(1)),
                     ],
                   ),
                   SizedBox(height: 20.h),
@@ -152,7 +189,13 @@ class SearchPage extends StatelessWidget {
                     children: [
                       InkWell(
                         onTap: () {
-                          MagicRouter.navigateTo(PharmacyPage());
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'خدمات الصيدليات غير مفعّلة حاليًا',
+                              ),
+                            ),
+                          );
                         },
                         child: Text(
                           "عرض الكل",
@@ -168,14 +211,11 @@ class SearchPage extends StatelessWidget {
                   SizedBox(height: 10.h),
                   SizedBox(
                     height: 80.h,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: 3,
-                      reverse: true,
-                      itemBuilder: (context, index) =>
-                          const PharmacyAndLabCard(),
-                      separatorBuilder: (context, index) =>
-                          SizedBox(width: 12.h),
+                    child: Center(
+                      child: Text(
+                        'خدمات الصيدليات غير مفعّلة حاليًا',
+                        style: TextStyles.font13Weight400LightenGrey,
+                      ),
                     ),
                   ),
                   SizedBox(height: 20.h),
@@ -185,7 +225,13 @@ class SearchPage extends StatelessWidget {
                     children: [
                       InkWell(
                         onTap: () {
-                          MagicRouter.navigateTo(LabPage());
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'خدمات المختبرات غير مفعّلة حاليًا',
+                              ),
+                            ),
+                          );
                         },
                         child: Text(
                           "عرض الكل",
@@ -199,31 +245,13 @@ class SearchPage extends StatelessWidget {
                     ],
                   ),
                   SizedBox(height: 20.h),
-                  SingleChildScrollView(
-                    reverse: true,
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        ContainerOfLab(
-                          imageText: "assets/images/Ellipse 16.png",
-                          text: "كير لاب",
-                        ),
-                        SizedBox(width: 15.w),
-                        ContainerOfLab(
-                          imageText: "assets/images/Ellipse 15.png",
-                          text: "مختبر النجاح الطبي",
-                        ),
-                        SizedBox(width: 15.w),
-                        ContainerOfLab(
-                          imageText: "assets/images/Ellipse 16.png",
-                          text: "مختبر بيتا الطبي",
-                        ),
-                        SizedBox(width: 15.w),
-                        ContainerOfLab(
-                          imageText: "assets/images/Ellipse 15.png",
-                          text: "دكتور لاب",
-                        ),
-                      ],
+                  SizedBox(
+                    height: 80.h,
+                    child: Center(
+                      child: Text(
+                        'خدمات المختبرات غير مفعّلة حاليًا',
+                        style: TextStyles.font13Weight400LightenGrey,
+                      ),
                     ),
                   ),
                 ],

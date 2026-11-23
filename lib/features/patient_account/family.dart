@@ -1,3 +1,4 @@
+import '../../core/shared_widgets/patient_panel.dart';
 import '../../core/localization/patient_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -215,7 +216,7 @@ class _PatientFamilyPageState extends State<PatientFamilyPage> {
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
         ),
         for (final profile in profiles)
-          Card(
+          PatientPanel(
             child: ListTile(
               leading: const Icon(Icons.person_outline),
               title: PatientText('${profile['name']}'),
@@ -243,7 +244,7 @@ class _PatientFamilyPageState extends State<PatientFamilyPage> {
         ),
         if (grants.isEmpty) const PatientText('لا توجد طلبات'),
         for (final grant in grants)
-          Card(
+          PatientPanel(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(

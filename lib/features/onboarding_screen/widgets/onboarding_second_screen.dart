@@ -8,11 +8,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 
-import '../../register_pages/first_register_screen/view.dart' show FirstRegisterPage;
+import '../../register_pages/first_register_screen/view.dart'
+    show FirstRegisterPage;
 
 class OnboardingSecondScreen extends StatelessWidget {
   final PageController controller;
-  const OnboardingSecondScreen({super.key, required this.controller});
+  const OnboardingSecondScreen({
+    super.key,
+    required this.controller,
+    this.onSkip,
+  });
+  final VoidCallback? onSkip;
 
   @override
   Widget build(BuildContext context) {
@@ -22,11 +28,14 @@ class OnboardingSecondScreen extends StatelessWidget {
           padding: EdgeInsets.symmetric(vertical: 24.h, horizontal: 24.w),
           children: [
             InkWell(
-              onTap: () =>
-        Navigator.push(
-        context,
-        MaterialPageRoute(builder: (context) => FirstRegisterPage()),
-      ),
+              onTap:
+                  onSkip ??
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => FirstRegisterPage(),
+                    ),
+                  ),
 
               child: Text(
                 "تخطي",

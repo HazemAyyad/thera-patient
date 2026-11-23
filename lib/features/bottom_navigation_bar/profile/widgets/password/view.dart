@@ -1,3 +1,5 @@
+import '../../../../../core/services/patient_session.dart';
+import '../../../../../core/localization/patient_strings.dart';
 import 'package:dr_hakeem/core/shared_widgets/custom_button.dart';
 import 'package:dr_hakeem/core/shared_widgets/custom_text_form_feild.dart';
 import 'package:dr_hakeem/core/theming/colors.dart';
@@ -16,6 +18,7 @@ class PasswordPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final session = context.watch<PatientSession>();
     return BlocProvider(
       create: (BuildContext context) => PasswordCubit(),
       child: Scaffold(
@@ -26,6 +29,12 @@ class PasswordPage extends StatelessWidget {
               return ListView(
                 padding: EdgeInsets.symmetric(vertical: 24.h, horizontal: 24.w),
                 children: [
+                  if (session.state.busy) const LinearProgressIndicator(),
+                  if (session.state.error != null)
+                    PatientText(
+                      session.state.error!,
+                      style: const TextStyle(color: Colors.red),
+                    ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
@@ -49,6 +58,18 @@ class PasswordPage extends StatelessWidget {
                   ),
                   SizedBox(height: 32.h),
                   CustomTextFormFeild(
+                    controller: cubit.current,
+                    secure: true,
+                    upperText: 'كلمة المرور الحالية'.tr(context),
+                    radius: 8.sp,
+                    fillColor: AppColors.babyBlueColor,
+                    starText: '',
+                    textDirection: TextDirection.ltr,
+                  ),
+                  SizedBox(height: 17.h),
+                  CustomTextFormFeild(
+                    controller: cubit.password,
+                    secure: true,
                     radius: 8.sp,
                     hint: "**********",
                     upperText: "كلمة المرور الجديدة",
@@ -58,6 +79,8 @@ class PasswordPage extends StatelessWidget {
                   ),
                   SizedBox(height: 17.h),
                   CustomTextFormFeild(
+                    controller: cubit.confirmation,
+                    secure: true,
                     radius: 8.sp,
                     hint: "**********",
                     upperText: "تأكيد كلمة المرور الجديدة",
@@ -66,7 +89,23 @@ class PasswordPage extends StatelessWidget {
                     textDirection: TextDirection.ltr,
                   ),
                   SizedBox(height: 32.h),
-                  CustomButton(text: "حفظ التعديلات", onPressed: () {}),
+                  CustomButton(
+                    text: "حفظ التعديلات",
+                    onPressed: session.state.busy
+                        ? null
+                        : () async {
+                            final ok = await session.run(() async {
+                              await session.api
+                                  .request('PUT', 'auth/password', {
+                                    'current_password': cubit.current.text,
+                                    'password': cubit.password.text,
+                                    'password_confirmation':
+                                        cubit.confirmation.text,
+                                  });
+                            });
+                            if (ok && context.mounted) Navigator.pop(context);
+                          },
+                  ),
                 ],
               );
             },

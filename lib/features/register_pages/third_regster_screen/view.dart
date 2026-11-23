@@ -1,20 +1,18 @@
+import '../../../core/shared_widgets/thera_logo.dart';
 import 'package:dr_hakeem/core/shared_widgets/custom_button.dart';
-import 'package:dr_hakeem/features/register_pages/widgets/set_finger_print_view/view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
-import '../../../core/routing/page_router.dart';
 import '../../../core/shared_widgets/custom_no_colored_button.dart';
 import '../../../core/shared_widgets/dropDownButton.dart'
     show DropdownButtonWidget;
 import '../../../core/theming/colors.dart' show AppColors;
 import '../../../core/theming/styles.dart';
-import '../../bottom_navigation_bar/view.dart';
-import '../../home_screen/view.dart';
-import '../widgets/face_id/view.dart' show FaceIDBottomSheet;
 import 'cubit.dart';
 import 'state.dart';
+import '../../../core/services/patient_session.dart';
+import '../../../core/localization/patient_strings.dart';
 
 class ThirdRegsterScreenPage extends StatelessWidget {
   const ThirdRegsterScreenPage({super.key});
@@ -38,21 +36,15 @@ class ThirdRegsterScreenPage extends StatelessWidget {
                     children: [
                       InkWell(
                         onTap: () {
-
-                          MagicRouter.navigateTo(BottomNavigationBarPage());
+                          Navigator.pop(context);
                         },
                         child: Text(
                           "تخطي",
                           style: TextStyles.font16Weight400Green,
                         ),
                       ),
-                      SizedBox(width:70.w),
-                      Image.asset(
-                        "assets/images/second_logo.png",
-                        fit: BoxFit.fill,
-                        width: 140.w,
-                        height: 82.h,
-                      ),
+                      SizedBox(width: 70.w),
+                      TheraLogo(width: 140.w, height: 82.h),
                     ],
                   ),
 
@@ -100,7 +92,19 @@ class ThirdRegsterScreenPage extends StatelessWidget {
                     hasImage: true,
                     text: "بصمة الأصبع",
                     onPressed: () {
-                      SetFingerPrintBottomSheet.show(context);
+                      context
+                              .read<PatientSession>()
+                              .registration['enable_biometric'] =
+                          true;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'سيتم طلب تأكيد البصمة بعد إنشاء الحساب'.tr(
+                              context,
+                            ),
+                          ),
+                        ),
+                      );
                     },
                   ),
                   SizedBox(height: 30.h),
@@ -109,30 +113,62 @@ class ThirdRegsterScreenPage extends StatelessWidget {
                     hasImage: true,
                     text: "بصمة الوجه",
                     onPressed: () async {
-                      bool? success = await FaceIDBottomSheet.show(context);
-                      if (success == true) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("Access granted"),
-                            backgroundColor: Colors.green,
+                      context
+                              .read<PatientSession>()
+                              .registration['enable_biometric'] =
+                          true;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'سيتم طلب تأكيد البصمة بعد إنشاء الحساب'.tr(
+                              context,
+                            ),
                           ),
-                        );
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("Access denied"),
-                            backgroundColor: Colors.red,
-                          ),
-                        );
-                      }
+                        ),
+                      );
                     },
                   ),
                   SizedBox(height: 200.h),
-                  CustomButton(
-                    text: "إنشاء حساب جديد",
-                    onPressed: () {
-                      MagicRouter.navigateTo(BottomNavigationBarPage());
-                    },
+
+                  CheckboxListTile(
+                    value: cubit.terms,
+                    onChanged: (value) => cubit.setTerms(value ?? false),
+                    title: const PatientText(
+                      'أوافق على إنشاء الحساب ومعالجة بياناتي لتقديم الخدمة الطبية',
+                    ),
+                  ),
+                  BlocBuilder<PatientSession, PatientSessionState>(
+                    builder: (context, sessionState) => Column(
+                      children: [
+                        if (sessionState.busy) const LinearProgressIndicator(),
+                        if (sessionState.error != null)
+                          PatientText(
+                            sessionState.error!,
+                            style: const TextStyle(color: AppColors.redColor),
+                          ),
+                        CustomButton(
+                          text: 'إنشاء حساب جديد'.tr(context),
+                          onPressed: !cubit.terms || sessionState.busy
+                              ? null
+                              : () async {
+                                  final session = context
+                                      .read<PatientSession>();
+                                  session.registration.addAll({
+                                    'blood_group':
+                                        cubit.selectedGenderBloodGroups,
+                                    'terms_accepted': cubit.terms,
+                                  });
+                                  if ((await session.register() ||
+                                          session.state.data != null) &&
+                                      context.mounted) {
+                                    Navigator.of(
+                                      context,
+                                    ).popUntil((route) => route.isFirst);
+                                  }
+                                },
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               );
