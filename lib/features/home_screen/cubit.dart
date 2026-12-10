@@ -8,21 +8,37 @@ class HomeScreenCubit extends Cubit<HomeScreenState> {
   Map<String, dynamic>? appointment;
   String? error;
   bool busy = false;
+  int _loadVersion = 0;
   Future<void> load(PatientApi api, String patient) async {
+    final version = ++_loadVersion;
     busy = true;
+    error = null;
+    appointment = null;
     emit(HomeScreenState());
     try {
-      final rows =
-          (await api.request('GET', 'patients/$patient/appointments'))['data']
-              as List;
+      final rows = <dynamic>[];
+      var page = 1;
+      var lastPage = 1;
+      do {
+        final response = await api.request(
+          'GET',
+          'patients/$patient/appointments${page == 1 ? '' : '?page=$page'}',
+        );
+        if (isClosed || version != _loadVersion) return;
+        rows.addAll(response['data'] as List);
+        lastPage = (response['meta']?['last_page'] as num?)?.toInt() ?? 1;
+        page++;
+      } while (page <= lastPage);
+      final now = DateTime.now();
       final upcoming =
           rows
               .where(
                 (r) =>
                     ['confirmed', 'pending_payment'].contains(r['status']) &&
-                    DateTime.parse(
-                      r['starts_at'] as String,
-                    ).isAfter(DateTime.now()),
+                    (DateTime.tryParse(
+                          r['starts_at']?.toString() ?? '',
+                        )?.isAfter(now) ??
+                        false),
               )
               .toList()
             ..sort(
@@ -34,10 +50,14 @@ class HomeScreenCubit extends Cubit<HomeScreenState> {
           ? null
           : Map<String, dynamic>.from(upcoming.first as Map);
     } catch (e) {
-      error = e.toString().replaceFirst('Exception: ', '');
+      if (version == _loadVersion) {
+        error = e.toString().replaceFirst('Exception: ', '');
+      }
     } finally {
-      busy = false;
-      if (!isClosed) emit(HomeScreenState());
+      if (!isClosed && version == _loadVersion) {
+        busy = false;
+        emit(HomeScreenState());
+      }
     }
   }
 }

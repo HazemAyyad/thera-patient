@@ -15,7 +15,7 @@ class MagicRouter {
   static Future<dynamic>? navigateTo(
     Widget page, {
     Object? arguments,
-    bool legacyLayout = true,
+    bool legacyLayout = false,
   }) => navigatorKey.currentState?.push(
     _materialPageRoute(page, legacyLayout: legacyLayout),
   );
@@ -38,8 +38,7 @@ class MagicRouter {
         beginOffset = const Offset(0.0, -1.0);
         break;
       case SlideDirection.rtl:
-      default:
-        const Offset(1.0, 0.0);
+        break;
     }
     return Navigator.push(
       MagicRouter.currentContext,
@@ -74,12 +73,8 @@ class MagicRouter {
 
   static Route<dynamic> _materialPageRoute(
     Widget page, {
-    bool legacyLayout = true,
-  }) => MaterialPageRoute(
-    builder: (_) => legacyLayout
-        ? Directionality(textDirection: TextDirection.ltr, child: page)
-        : page,
-  );
+    bool legacyLayout = false,
+  }) => MaterialPageRoute(builder: (_) => page);
 }
 
 enum SlideDirection { ltr, rtl, ttb, btt }

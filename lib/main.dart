@@ -6,7 +6,7 @@ import 'core/services/patient_api.dart';
 import 'core/services/patient_alerts.dart';
 import 'core/localization/patient_strings.dart';
 import 'core/services/patient_session.dart';
-import 'core/theming/colors.dart';
+import 'core/theming/app_theme.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'features/patient_account/view.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -65,66 +65,7 @@ class _MyAppState extends State<MyApp> {
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             navigatorKey: navigatorKey,
 
-            theme: ThemeData(
-              useMaterial3: true,
-              scaffoldBackgroundColor: Colors.white,
-              colorScheme: const ColorScheme.light(
-                primary: AppColors.blueColor,
-                secondary: AppColors.greenColor,
-                surface: Colors.white,
-                error: AppColors.redColor,
-              ),
-              fontFamily: 'Almarai',
-              appBarTheme: const AppBarTheme(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.blackColor,
-                elevation: 0,
-                titleTextStyle: TextStyle(
-                  fontFamily: 'Almarai',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.blackColor,
-                ),
-              ),
-              inputDecorationTheme: InputDecorationTheme(
-                filled: true,
-                fillColor: AppColors.babyBlueColor,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-              filledButtonTheme: FilledButtonThemeData(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  textStyle: const TextStyle(
-                    fontFamily: 'Almarai',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              outlinedButtonTheme: OutlinedButtonThemeData(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  side: const BorderSide(color: AppColors.greenColor),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-              ),
-              cardTheme: CardThemeData(
-                color: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: const BorderSide(color: AppColors.whiteGreyColor),
-                ),
-              ),
-            ),
+            theme: AppTheme.light,
             home: PatientAccountPage(
               api: api,
               showIntroduction: widget.showIntroduction,

@@ -24,7 +24,7 @@ class TextStyles {
     color: AppColors.redColor,
     fontFamily: 'Almarai',
     height: 1.0,
-    letterSpacing: 0
+    letterSpacing: 0,
   );
   static final TextStyle font18Weight400White = TextStyle(
     fontSize: 18.sp,
@@ -103,7 +103,7 @@ class TextStyles {
     fontWeight: FontWeight.w400,
     color: AppColors.whiteColor,
     fontFamily: 'Almarai',
-    letterSpacing:0,
+    letterSpacing: 0,
     height: 1,
   );
   static final TextStyle font16Weight400Red = TextStyle(

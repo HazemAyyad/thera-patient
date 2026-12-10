@@ -9,6 +9,7 @@ import '../login/view.dart';
 import '../onboarding_screen/view.dart';
 import '../splash/view.dart';
 import 'engagement.dart';
+import 'biometric_page.dart';
 
 class PatientAccountPage extends StatefulWidget {
   const PatientAccountPage({
@@ -64,6 +65,7 @@ class _PatientAccountPageState extends State<PatientAccountPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final session = context.read<PatientSession>();
     if (state == AppLifecycleState.resumed &&
+        !session.state.locked &&
         session.api.token != null &&
         !session.state.busy) {
       session.run(session.load);
@@ -79,11 +81,9 @@ class _PatientAccountPageState extends State<PatientAccountPage>
         return SplashPage(onComplete: () => setState(() => splashDone = true));
       }
       if (state.data != null) {
-        return const Directionality(
-          textDirection: TextDirection.ltr,
-          child: BottomNavigationBarPage(),
-        );
+        return const BottomNavigationBarPage();
       }
+      if (state.locked) return const PatientBiometricUnlockPage();
       if (!introDone) {
         return OnBoardingScreensPage(
           onComplete: () {

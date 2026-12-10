@@ -35,7 +35,12 @@ class CustomButtonPayment extends StatelessWidget {
               ? AppColors.lightGreenColor
               : AppColors.whiteColor,
           borderRadius: BorderRadius.circular(8.sp),
-          border: Border.all(color:isDelivered==true?AppColors.lightGreenColor: AppColors.blueColor, width: 1.w),
+          border: Border.all(
+            color: isDelivered == true
+                ? AppColors.lightGreenColor
+                : AppColors.blueColor,
+            width: 1.w,
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -47,9 +52,10 @@ class CustomButtonPayment extends StatelessWidget {
                   : TextStyles.font13Weight400Blue,
             ),
             SizedBox(width: 8.w),
-            SvgPicture.asset(isDelivered == true?
-              "assets/svgs/hugeicons_truck-delivery (1).svg"
-              :"assets/svgs/hugeicons_truck-delivery.svg",
+            SvgPicture.asset(
+              isDelivered == true
+                  ? "assets/svgs/hugeicons_truck-delivery (1).svg"
+                  : "assets/svgs/hugeicons_truck-delivery.svg",
               width: 23.w,
               height: 23.w,
               fit: BoxFit.contain,

@@ -1,132 +1,188 @@
-import '../../core/shared_widgets/thera_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
+
 import '../../core/localization/patient_strings.dart';
 import '../../core/routing/page_router.dart';
 import '../../core/services/patient_session.dart';
-import '../../core/shared_widgets/custom_button.dart';
-import '../../core/shared_widgets/custom_text_form_feild.dart';
+import '../../core/shared_widgets/thera_button.dart';
+import '../../core/shared_widgets/thera_logo.dart';
+import '../../core/shared_widgets/thera_scaffold.dart';
+import '../../core/shared_widgets/thera_states.dart';
+import '../../core/shared_widgets/thera_text_field.dart';
+import '../../core/theming/app_tokens.dart';
 import '../../core/theming/colors.dart';
-import '../../core/theming/styles.dart';
 import '../patient_account/account_forms.dart';
+import '../patient_account/biometric_page.dart';
 import '../register_pages/first_register_screen/view.dart';
 import 'cubit.dart';
 
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key});
+
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (_) => LoginCubit(),
-    child: BlocBuilder<PatientSession, PatientSessionState>(
+  Widget build(BuildContext context) {
+    return BlocProvider(create: (_) => LoginCubit(), child: const _LoginView());
+  }
+}
+
+class _LoginView extends StatefulWidget {
+  const _LoginView();
+
+  @override
+  State<_LoginView> createState() => _LoginViewState();
+}
+
+class _LoginViewState extends State<_LoginView> {
+  final formKey = GlobalKey<FormState>();
+
+  Future<void> submit() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (!(formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    final form = context.read<LoginCubit>();
+    if (await context.read<PatientSession>().login(
+          form.email.text,
+          form.password.text,
+        ) &&
+        mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final form = context.read<LoginCubit>();
+
+    return BlocBuilder<PatientSession, PatientSessionState>(
       builder: (context, state) {
-        final form = context.read<LoginCubit>();
-        return Directionality(
-          textDirection: TextDirection.ltr,
-          child: Scaffold(
-            body: SafeArea(
+        return TheraScaffold(
+          body: AutofillGroup(
+            child: Form(
+              key: formKey,
               child: ListView(
-                padding: EdgeInsets.symmetric(vertical: 20.h, horizontal: 20.w),
+                padding: const EdgeInsets.only(
+                  top: AppSpacing.lg,
+                  bottom: AppSpacing.xxl,
+                ),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
-                  SizedBox(
-                    height: 82.h,
-                    child: Stack(
-                      children: [
-                        Center(
-                          child: TheraLogo(width: 72.w, height: 82.h),
-                        ),
-                        Align(
-                          alignment: Alignment.topLeft,
-                          child: TextButton(
-                            onPressed: PatientLanguage.toggle,
-                            child: Text(
-                              Localizations.localeOf(context).languageCode ==
-                                      'ar'
-                                  ? 'English'
-                                  : 'العربية',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: 20.h),
-                  if (state.busy) const LinearProgressIndicator(),
-                  if (state.error != null)
-                    PatientText(
-                      state.error!,
-                      style: const TextStyle(color: AppColors.redColor),
-                    ),
-                  PatientText(
-                    'تسجيل الدخول',
-                    textAlign: TextAlign.end,
-                    style: TextStyles.font20Weight700Black,
-                  ),
-                  SizedBox(height: 20.h),
-                  CustomTextFormFeild(
-                    controller: form.email,
-                    keyboardType: TextInputType.emailAddress,
-                    textDirection: TextDirection.ltr,
-                    radius: 8.sp,
-                    fillColor: AppColors.babyBlueColor,
-                    upperText: 'البريد الإلكتروني'.tr(context),
-                    starText: '',
-                    hint: 'مثال: zmohamed@mail.com',
-                  ),
-                  SizedBox(height: 10.h),
-                  CustomTextFormFeild(
-                    controller: form.password,
-                    secure: true,
-                    radius: 8.sp,
-                    fillColor: AppColors.babyBlueColor,
-                    upperText: 'كلمة المرور'.tr(context),
-                    starText: '',
-                    hint: '**********',
-                    textDirection: TextDirection.ltr,
-                  ),
-                  SizedBox(height: 40.h),
-                  CustomButton(
-                    text: 'تسجيل الدخول'.tr(context),
-                    onPressed: state.busy
-                        ? null
-                        : () async {
-                            if (await context.read<PatientSession>().login(
-                                  form.email.text,
-                                  form.password.text,
-                                ) &&
-                                context.mounted) {
-                              Navigator.of(
-                                context,
-                              ).popUntil((route) => route.isFirst);
-                            }
-                          },
-                  ),
-                  SizedBox(height: 20.h),
-                  GestureDetector(
-                    key: const ValueKey('register_link'),
-                    onTap: state.busy
-                        ? null
-                        : () =>
-                              MagicRouter.navigateTo(const FirstRegisterPage()),
-                    child: RichText(
-                      textAlign: TextAlign.center,
-                      text: TextSpan(
-                        style: TextStyles.font16Weight400Black,
-                        children: [
-                          TextSpan(text: 'ليس لديك حساب؟'.tr(context)),
-                          TextSpan(
-                            text: 'سجل الآن'.tr(context),
-                            style: TextStyles.font20Weight700BlueColor,
-                          ),
-                        ],
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: state.busy ? null : PatientLanguage.toggle,
+                      child: Text(
+                        Localizations.localeOf(context).languageCode == 'ar'
+                            ? 'English'
+                            : 'العربية',
                       ),
                     ),
                   ),
-                  TextButton(
+                  const SizedBox(height: AppSpacing.sm),
+                  const Center(child: TheraLogo(width: 88, height: 96)),
+                  const SizedBox(height: AppSpacing.xxl),
+                  Text(
+                    'أهلًا بعودتك'.tr(context),
+                    style: Theme.of(context).textTheme.headlineLarge,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'ادخل إلى مساحتك الصحية.'.tr(context),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyLarge?.copyWith(color: AppColors.muted),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  if (state.error != null) ...[
+                    TheraMessage(message: state.error!),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  TheraTextField(
+                    controller: form.email,
+                    label: 'البريد الإلكتروني'.tr(context),
+                    hint: 'name@example.com',
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
+                    textDirection: TextDirection.ltr,
+                    validator: (value) {
+                      final email = value?.trim() ?? '';
+                      if (email.isEmpty) {
+                        return 'أدخل البريد الإلكتروني'.tr(context);
+                      }
+                      if (!email.contains('@') || !email.contains('.')) {
+                        return 'البريد الإلكتروني غير صالح'.tr(context);
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TheraTextField(
+                    controller: form.password,
+                    label: 'كلمة المرور'.tr(context),
+                    hint: '••••••••••',
+                    textInputAction: TextInputAction.done,
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.password],
+                    textDirection: TextDirection.ltr,
+                    validator: (value) => (value?.length ?? 0) < 10
+                        ? 'كلمة المرور يجب أن تكون 10 أحرف على الأقل'.tr(
+                            context,
+                          )
+                        : null,
+                    onSubmitted: (_) {
+                      if (!state.busy) {
+                        submit();
+                      }
+                    },
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: state.busy
+                          ? null
+                          : () => showPatientRecovery(context, form.email.text),
+                      child: Text('نسيت كلمة المرور؟'.tr(context)),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TheraButton(
+                    label: 'تسجيل الدخول'.tr(context),
+                    busy: state.busy,
+                    onPressed: submit,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  TheraButton(
+                    key: const ValueKey('biometric_login'),
+                    label: 'الدخول بالبصمة'.tr(context),
+                    icon: Icons.fingerprint,
+                    secondary: true,
                     onPressed: state.busy
                         ? null
-                        : () => showPatientRecovery(context, form.email.text),
-                    child: const PatientText('نسيت كلمة المرور'),
+                        : () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const PatientBiometricUnlockPage(),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('ليس لديك حساب؟'.tr(context)),
+                      TextButton(
+                        key: const ValueKey('register_link'),
+                        onPressed: state.busy
+                            ? null
+                            : () => MagicRouter.navigateTo(
+                                const FirstRegisterPage(),
+                              ),
+                        child: Text('سجل الآن'.tr(context)),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -134,6 +190,6 @@ class LoginPage extends StatelessWidget {
           ),
         );
       },
-    ),
-  );
+    );
+  }
 }

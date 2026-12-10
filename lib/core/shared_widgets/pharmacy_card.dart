@@ -22,13 +22,15 @@ class PharmacyAndLabCard extends StatelessWidget {
     this.imageWidth,
     this.imageHeight,
     this.pharmacyName,
-    this.imageUrl, this.onTap, this.widthOfSpace,
+    this.imageUrl,
+    this.onTap,
+    this.widthOfSpace,
   });
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap:onTap,
+      onTap: onTap,
       child: Container(
         width: width ?? 173.w,
 
@@ -42,7 +44,8 @@ class PharmacyAndLabCard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.end,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Column(mainAxisAlignment: MainAxisAlignment.center,
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Row(
@@ -75,7 +78,7 @@ class PharmacyAndLabCard extends StatelessWidget {
                 ),
               ],
             ),
-            SizedBox(width:widthOfSpace?? 10.w),
+            SizedBox(width: widthOfSpace ?? 10.w),
             Image.asset(
               imageUrl ?? "assets/images/Rectangle 19.png",
               width: imageWidth ?? 61.w,

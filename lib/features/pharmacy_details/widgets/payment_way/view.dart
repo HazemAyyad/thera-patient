@@ -132,7 +132,7 @@ class PaymentWayPage extends StatelessWidget {
                           ),
                           SizedBox(width: 8.w),
                           CustomButtonPayment(
-                             isDelivered: cubit.isDelivered,
+                            isDelivered: cubit.isDelivered,
                             onTap: () {
                               cubit.delivered();
                             },

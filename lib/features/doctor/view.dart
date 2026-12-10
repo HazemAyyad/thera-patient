@@ -1,3 +1,4 @@
+import 'package:dr_hakeem/core/shared_widgets/thera_doctor_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -14,9 +15,17 @@ import '../bottom_navigation_bar/search/widgets/name_and_image_of_doctor.dart';
 import '../doctor_details/view.dart';
 
 class DoctorPage extends StatefulWidget {
-  const DoctorPage({super.key, this.searchTab = false, this.patient});
+  const DoctorPage({
+    super.key,
+    this.searchTab = false,
+    this.patient,
+    this.initialSpecialty,
+    this.favoritesOnly = false,
+  });
   final bool searchTab;
   final Map<String, dynamic>? patient;
+  final int? initialSpecialty;
+  final bool favoritesOnly;
   @override
   State<DoctorPage> createState() => _DoctorPageState();
 }
@@ -31,6 +40,7 @@ class _DoctorPageState extends State<DoctorPage> {
   @override
   void initState() {
     super.initState();
+    specialty = widget.initialSpecialty;
     load(filters: true);
   }
 
@@ -49,7 +59,7 @@ class _DoctorPageState extends State<DoctorPage> {
       final api = context.read<PatientSession>().api;
       final result = await api.request(
         'GET',
-        'doctors?q=${Uri.encodeQueryComponent(search.text.trim())}&page=$page${city == null ? '' : '&city=${Uri.encodeQueryComponent(city!)}'}${specialty == null ? '' : '&specialty_id=$specialty'}',
+        'doctors?q=${Uri.encodeQueryComponent(search.text.trim())}&page=$page${widget.favoritesOnly ? '&favorite_only=1' : ''}${city == null ? '' : '&city=${Uri.encodeQueryComponent(city!)}'}${specialty == null ? '' : '&specialty_id=$specialty'}',
       );
       final options = filters
           ? (await api.request('GET', 'doctor-filters'))['data'] as Map
@@ -91,17 +101,14 @@ class _DoctorPageState extends State<DoctorPage> {
         child: NameAndImageOfDoctor(
           textName: doctor['name'] as String,
           textSpecialty: doctor['professional_title'] as String? ?? '',
-          portrait: Container(
+          portrait: SizedBox(
             width: 164.w,
             height: 184.h,
-            decoration: BoxDecoration(
-              color: AppColors.babyBlueColor,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(
-              Icons.person_outline,
-              size: 64,
-              color: AppColors.blueColor,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: TheraDoctorPortrait(
+                doctor: Map<String, dynamic>.from(doctor),
+              ),
             ),
           ),
         ),
@@ -162,7 +169,11 @@ class _DoctorPageState extends State<DoctorPage> {
                       children: [
                         Flexible(
                           child: PatientText(
-                            widget.searchTab ? 'البحث' : 'قائمة الأطباء',
+                            widget.favoritesOnly
+                                ? 'المفضلة'
+                                : widget.searchTab
+                                ? 'البحث'
+                                : 'قائمة الأطباء',
                             style: TextStyles.font20Weight700Black,
                           ),
                         ),

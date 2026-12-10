@@ -10,11 +10,12 @@ import 'cubit.dart';
 import '../../core/services/patient_session.dart';
 
 class SaveMyLifePage extends StatelessWidget {
-  const SaveMyLifePage({super.key});
+  const SaveMyLifePage({super.key, this.patient});
+  final Map<String, dynamic>? patient;
 
   @override
   Widget build(BuildContext context) {
-    final patient = context.watch<PatientSession>().patient;
+    final patient = this.patient ?? context.watch<PatientSession>().patient;
     final health = patient['health_information'] as Map? ?? {};
     final birth = DateTime.tryParse(patient['birth_date'] as String? ?? '');
     final today = DateTime.now();

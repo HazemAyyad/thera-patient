@@ -1,7 +1,9 @@
 import 'support/patient_app_fixture.dart';
 import 'dart:convert';
 import 'package:dr_hakeem/core/services/patient_api.dart';
+import 'package:dr_hakeem/core/services/patient_api_exception.dart';
 import 'package:dr_hakeem/core/localization/patient_strings.dart';
+import 'package:dr_hakeem/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,8 +51,22 @@ void main() {
       ),
     );
     api.token = 'expired';
-    await expectLater(api.request('GET', 'auth/me'), throwsException);
+    await expectLater(
+      api.request('GET', 'auth/me'),
+      throwsA(isA<PatientUnauthorizedException>()),
+    );
     expect(api.token, isNull);
+  });
+
+  testWidgets('new users see the redesigned onboarding journey', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp(showIntroduction: true));
+    await tester.pump(const Duration(milliseconds: 2300));
+    await tester.pumpAndSettle();
+    expect(find.text('احجز موعدك بسهولة'), findsOneWidget);
+    expect(find.text('تخطّي'), findsOneWidget);
+    expect(find.text('التالي'), findsOneWidget);
   });
 
   testWidgets(
@@ -99,12 +115,12 @@ void main() {
       );
       await pumpPatientApp(tester, api);
       await tester.pumpAndSettle();
-      expect(find.textContaining('مرحبًا'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home_patient_picker')), findsOneWidget);
       await capturePatientScreen(tester, 'home');
       await tester.tap(find.byKey(const ValueKey('navigation_2')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('ملفي والأسرة والسجل الصحي'),
+        find.text('العائلة والتفويضات'),
         200,
         scrollable: find
             .descendant(
@@ -114,24 +130,26 @@ void main() {
             .first,
       );
       await Scrollable.ensureVisible(
-        tester.element(find.text('ملفي والأسرة والسجل الصحي')),
+        tester.element(find.text('العائلة والتفويضات')),
         alignment: 0.2,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('ملفي والأسرة والسجل الصحي'));
+      await tester.tap(find.text('العائلة والتفويضات'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('family_profiles')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('مريض الاختبار'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('السجل الصحي والمستندات'));
       await tester.pumpAndSettle();
-      expect(find.text('سجل مريض الاختبار'), findsOneWidget);
+      expect(find.text('المستفيد: مريض الاختبار'), findsOneWidget);
       expired = true;
-      await tester.tap(find.byIcon(Icons.refresh));
+      await tester.drag(find.byType(ListView).last, const Offset(0, 350));
       await tester.pumpAndSettle();
       expect(api.token, isNull);
-      expect(find.text('تسجيل الدخول'), findsNWidgets(2));
-      expect(find.text('سجل مريض الاختبار'), findsNothing);
-      expect(find.text('مرحبًا مريض الاختبار'), findsNothing);
+      expect(find.text('تسجيل الدخول'), findsOneWidget);
+      expect(find.text('المستفيد: مريض الاختبار'), findsNothing);
+      expect(find.textContaining('مريض الاختبار'), findsNothing);
     },
   );
 
@@ -159,11 +177,49 @@ void main() {
       );
       await tester.tap(find.text('العربية'));
       await tester.pumpAndSettle();
-      expect(find.text('تسجيل الدخول'), findsNWidgets(2));
+      expect(find.text('تسجيل الدخول'), findsOneWidget);
       expect(
         Directionality.of(tester.element(find.text('تسجيل الدخول').first)),
-        TextDirection.ltr,
+        TextDirection.rtl,
       );
+    },
+  );
+
+  testWidgets(
+    'login opens biometric screen and returns without authenticating',
+    (tester) async {
+      final api = PatientApi(
+        client: MockClient((_) async {
+          fail('Opening biometric information must not load patient data.');
+        }),
+      );
+      await pumpPatientApp(tester, api);
+      await tester.pumpAndSettle();
+      final entry = find.byKey(const ValueKey('biometric_login'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.text('دخول أسهل، لك أنت'), findsOneWidget);
+      expect(
+        find.text(
+          'سجّل الدخول بكلمة المرور ثم فعّل البصمة من أمان الحساب على جهازك.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'فتح الحساب'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(api.token, isNull);
+      await capturePatientScreen(tester, 'biometric_unlock');
+      await tester.tap(find.text('استخدام كلمة المرور'));
+      await tester.pumpAndSettle();
+      expect(find.text('تسجيل الدخول'), findsOneWidget);
+      expect(find.text('دخول أسهل، لك أنت'), findsNothing);
     },
   );
 
@@ -172,14 +228,25 @@ void main() {
     (tester) async {
       await pumpPatientApp(tester, PatientApi());
       await tester.pumpAndSettle();
-      expect(find.text('تسجيل الدخول'), findsNWidgets(2));
+      expect(find.text('تسجيل الدخول'), findsOneWidget);
       await capturePatientScreen(tester, 'login');
       await tester.tap(find.byKey(const ValueKey('register_link')));
       await tester.pumpAndSettle();
-      expect(find.text('إنشاء حساب جديد'), findsOneWidget);
-      expect(find.byType(TextFormField), findsNWidgets(4));
-      await tester.ensureVisible(find.text('التالي'));
-      await tester.tap(find.text('التالي'));
+      expect(find.text('لنبدأ ببياناتك'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNWidgets(5));
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('registration_terms')),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const ValueKey('registration_terms')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('create_account_button')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const ValueKey('create_account_button')));
       await tester.pumpAndSettle();
       expect(find.text('أدخل الاسم'), findsOneWidget);
       expect(find.text('كلمتا المرور غير متطابقتين'), findsNothing);

@@ -51,7 +51,8 @@ class Prescription extends StatelessWidget {
           Positioned(
             bottom: 23.h,
             left: 16.w,
-            child: InkWell(onTap: onTap,
+            child: InkWell(
+              onTap: onTap,
               child: SvgPicture.asset(
                 "assets/svgs/Group 34984.svg",
                 width: 24.w,

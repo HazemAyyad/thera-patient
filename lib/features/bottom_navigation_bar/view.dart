@@ -1,112 +1,111 @@
-import 'package:dr_hakeem/features/bottom_navigation_bar/cubit.dart';
-import 'package:dr_hakeem/features/bottom_navigation_bar/state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../core/localization/patient_strings.dart';
+import '../../core/shared_widgets/thera_design_icon.dart';
+import 'cubit.dart';
+import 'state.dart';
 
 class BottomNavigationBarPage extends StatelessWidget {
   const BottomNavigationBarPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => BottomNavigationBarCubit(),
-      child: BlocBuilder<BottomNavigationBarCubit, BottomNavigationBarState>(
-        builder: (context, state) {
-          final controller = BlocProvider.of<BottomNavigationBarCubit>(context);
-
-          return Scaffold(
-            extendBody: true,
-            body: controller.screens[controller.index],
-
-            bottomNavigationBar: Padding(
-              padding: EdgeInsets.symmetric(vertical: 30.h, horizontal: 69.w),
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) => BottomNavigationBarCubit(),
+    child: BlocBuilder<BottomNavigationBarCubit, BottomNavigationBarState>(
+      builder: (context, state) {
+        final controller = context.read<BottomNavigationBarCubit>();
+        return Scaffold(
+          backgroundColor: controller.index == 2
+              ? const Color(0xfff5f7ff)
+              : null,
+          body: controller.screens[controller.index],
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: Align(
+              heightFactor: 1,
               child: Container(
-                width: 255.w,
-                height: 52.h,
-                padding: EdgeInsets.symmetric(horizontal: 25.w, vertical: 10.h),
+                constraints: const BoxConstraints(maxWidth: 526),
+                margin: const EdgeInsets.fromLTRB(17, 0, 17, 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(50.sp),
-                  boxShadow: [
+                  border: Border.all(color: const Color(0xffdfe5f6)),
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: const [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
-                      blurRadius: 8.sp,
-                      offset: const Offset(0, 3),
+                      color: Color(0x10243782),
+                      blurRadius: 18,
+                      offset: Offset(0, 6),
                     ),
                   ],
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _buildIcon(
-                      context,
-                      imageUrlSelected: "assets/svgs/solar_user-linear (2).svg",
-                      imageUrl: "assets/svgs/solar_user-linear.svg",
-                      index: 2,
-                      isSelected: controller.index == 2,
-                    ),
-                    _buildIcon(
-                      imageUrlSelected: "assets/svgs/guidance_search (1).svg",
-                      imageUrl: "assets/svgs/guidance_search.svg",
-                      context,
-
-                      index: 1,
-                      isSelected: controller.index == 1,
-                    ),
-                    _buildIcon(
-                      context,
-                      imageUrl: "assets/svgs/majesticons_home-line (2).svg",
-                      imageUrlSelected:
-                          "assets/svgs/majesticons_home-line (1).svg",
-
-                      index: 0,
-                      isSelected: controller.index == 0,
-                    ),
+                    for (final item in [
+                      (0, 'house', 'الرئيسية'),
+                      (1, 'search', 'البحث'),
+                      (2, 'user-round', 'حسابي'),
+                    ])
+                      Semantics(
+                        selected: controller.index == item.$1,
+                        button: true,
+                        child: Material(
+                          color: controller.index == item.$1
+                              ? const Color(0xffedf0ff)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(24),
+                          child: InkWell(
+                            key: ValueKey('navigation_${item.$1}'),
+                            borderRadius: BorderRadius.circular(24),
+                            onTap: () => controller.updateIndex(item.$1),
+                            child: Container(
+                              constraints: const BoxConstraints(
+                                minWidth: 44,
+                                minHeight: 48,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  TheraDesignIcon(
+                                    item.$2,
+                                    size: 18,
+                                    color: controller.index == item.$1
+                                        ? const Color(0xff3449ba)
+                                        : const Color(0xff515f80),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.$3.tr(context),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: controller.index == item.$1
+                                          ? const Color(0xff3449ba)
+                                          : const Color(0xff515f80),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildIcon(
-    BuildContext context, {
-    required String imageUrl,
-    required String imageUrlSelected,
-    required int index,
-    required bool isSelected,
-  }) {
-    final cubit = context.read<BottomNavigationBarCubit>();
-
-    return GestureDetector(
-      key: ValueKey('navigation_$index'),
-      onTap: () => cubit.updateIndex(index),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        width: 45.w,
-        height: 45.w,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: isSelected
-              ? const LinearGradient(
-                  colors: [Color(0xFF29ABE2), Color(0xFF00A99D)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                )
-              : null,
-        ),
-        child: SvgPicture.asset(
-          isSelected ? imageUrlSelected : imageUrl,
-          width: 22.w,
-          height: 22.w,
-          fit: BoxFit.scaleDown,
-        ),
-      ),
-    );
-  }
+          ),
+        );
+      },
+    ),
+  );
 }

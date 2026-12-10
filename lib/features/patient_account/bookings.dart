@@ -1,86 +1,17 @@
-import '../doctor/view.dart';
-import '../../core/shared_widgets/patient_panel.dart';
 import '../../core/localization/patient_strings.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../core/services/patient_api.dart';
+import '../../core/shared_widgets/thera_success.dart';
+import '../../core/shared_widgets/thera_account_page.dart';
+import '../../core/shared_widgets/thera_design_icon.dart';
+import '../../core/shared_widgets/thera_appointment_tile.dart';
+import 'booking_flow.dart';
 import 'qr_scan.dart';
-import '../calender/view.dart';
-
-class PatientBookingAction {
-  PatientBookingAction(this.api, this.patient);
-  final PatientApi api;
-  final Map<String, dynamic> patient;
-  Map<String, dynamic>? pending;
-  Future<Map<String, dynamic>?> book(
-    BuildContext context,
-    Map<String, dynamic> service,
-  ) async {
-    if (patient['booking_enabled'] != true) {
-      throw Exception('وثّق الهاتف لتفعيل الحجز'.tr(context));
-    }
-    if (pending != null && pending!['doctor_service_id'] != service['id']) {
-      throw Exception('تحقق من محاولة الحجز السابقة أولًا'.tr(context));
-    }
-    if (pending == null) {
-      final selection = await showDialog<String>(
-        context: context,
-        builder: (_) => CalenderPage(
-          slotsForDate: (date) async {
-            final day = date.toIso8601String().split('T').first;
-            final result = await api.request(
-              'GET',
-              'services/${service['id']}/availability?date=$day',
-            );
-            return (result['data']['slots'] as List)
-                .map((v) => v.toString())
-                .toList();
-          },
-        ),
-      );
-      if (selection == null || !context.mounted) return null;
-      final policy = service['payment_policy'] as Map;
-      final policyText = policy['type'] == 'full'
-          ? 'دفع كامل عند الحجز'
-          : policy['type'] == 'percentage'
-          ? 'مقدم ${policy['deposit_percent']}%'
-          : 'بدون مقدم';
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const PatientText('تأكيد المستفيد والحجز'),
-          content: PatientText(
-            '${patient['name']}\n${service['doctor']['name']}\n${service['facility']['name']}\n${service['name']}\n$selection\n${bookingMoney(service['price_minor'], service['currency'] as String)}\n$policyText',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const PatientText('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const PatientText('متابعة'),
-            ),
-          ],
-        ),
-      );
-      if (ok != true) return null;
-      pending = {
-        'doctor_service_id': service['id'],
-        'date': selection.split(' ')[0],
-        'time': selection.split(' ')[1],
-        'request_key': bookingRequestKey(),
-      };
-    }
-    final response = await api.request(
-      'POST',
-      'patients/${patient['public_id']}/appointments',
-      pending,
-    );
-    pending = null;
-    return Map<String, dynamic>.from(response['data'] as Map);
-  }
-}
+import 'booking_widgets.dart';
+import 'appointment_actions.dart';
+import 'records.dart';
+import 'refunds.dart';
 
 String bookingMoney(dynamic amount, String currency) {
   final decimals = currency == 'JOD' ? 3 : 2;
@@ -107,6 +38,12 @@ String bookingState(dynamic state) =>
     }[state] ??
     state.toString();
 
+String bookingDisplayState(Map appointment) =>
+    appointment['status'] == 'pending_payment' &&
+        appointment['bank_transfer']?['status'] == 'pending'
+    ? 'الحوالة قيد المراجعة'
+    : bookingState(appointment['status']);
+
 String bookingRequestKey() {
   final random = Random.secure();
   final bytes = List<int>.generate(16, (_) => random.nextInt(256));
@@ -132,29 +69,56 @@ class PatientBookingsPage extends StatefulWidget {
 
 class _PatientBookingsPageState extends State<PatientBookingsPage> {
   List<dynamic> appointments = [];
+  List<Map<String, dynamic>> profiles = [];
+  late Map<String, dynamic> patient = Map.of(widget.patient);
   bool busy = false;
   String? error;
-  int page = 1, lastPage = 1;
-  String get path => 'patients/${widget.patient['public_id']}/appointments';
+  bool showPast = false;
+  String get path => 'patients/${patient['public_id']}/appointments';
   @override
   void initState() {
     super.initState();
-    reload();
+    if (widget.initialTab != 0) reload(loadProfiles: true);
   }
 
-  Future<void> reload() async {
+  Future<void> reload({bool loadProfiles = false}) async {
+    if (busy) return;
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      final result = await widget.api.request('GET', '$path?page=$page');
-      if (mounted) {
-        setState(() {
-          appointments = result['data'] as List;
-          lastPage = (result['meta']['last_page'] as num).toInt();
-        });
+      if (loadProfiles || profiles.isEmpty) {
+        final result = await widget.api.request('GET', 'patients');
+        if (!mounted) return;
+        final available = (result['data'] as List)
+            .map((row) => Map<String, dynamic>.from(row as Map))
+            .toList();
+        if (available.isNotEmpty &&
+            !available.any((row) => row['public_id'] == patient['public_id'])) {
+          setState(() {
+            profiles = available;
+            patient = available.first;
+            appointments = [];
+          });
+          throw Exception(
+            'لم يعد المستفيد السابق متاحًا. اختر المستفيد وحاول مجددًا.'.tr(
+              context,
+            ),
+          );
+        }
+        setState(() => profiles = available.isEmpty ? [patient] : available);
       }
+      final rows = <dynamic>[];
+      var page = 1, lastPage = 1;
+      do {
+        final result = await widget.api.request('GET', '$path?page=$page');
+        if (!mounted) return;
+        rows.addAll(result['data'] as List);
+        lastPage = (result['meta']?['last_page'] as num?)?.toInt() ?? 1;
+        page++;
+      } while (page <= lastPage);
+      if (mounted) setState(() => appointments = rows);
     } catch (e) {
       if (mounted) {
         setState(() => error = e.toString().replaceFirst('Exception: ', ''));
@@ -170,7 +134,7 @@ class _PatientBookingsPageState extends State<PatientBookingsPage> {
       MaterialPageRoute<void>(
         builder: (_) => AppointmentPage(
           api: widget.api,
-          patient: widget.patient,
+          patient: Map.of(patient),
           initial: appointment,
         ),
       ),
@@ -178,90 +142,217 @@ class _PatientBookingsPageState extends State<PatientBookingsPage> {
     if (mounted) await reload();
   }
 
+  bool upcoming(Map row) {
+    if (!['confirmed', 'pending_payment'].contains(row['status'])) {
+      return false;
+    }
+    final start = DateTime.tryParse(row['starts_at']?.toString() ?? '');
+    if (start == null) return false;
+    final end = DateTime.tryParse(row['ends_at']?.toString() ?? '');
+    final duration = (row['duration_minutes'] as num?)?.toInt() ?? 30;
+    return (end ?? start.add(Duration(minutes: duration))).isAfter(
+      DateTime.now(),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: 2,
-    initialIndex: widget.initialTab,
-    child: Scaffold(
-      appBar: AppBar(
-        title: PatientText('المستفيد: ${widget.patient['name']}'),
-        bottom: TabBar(
-          tabs: [
-            Tab(text: 'الأطباء والخدمات'.tr(context)),
-            Tab(text: 'مواعيدي'.tr(context)),
+  Widget build(BuildContext context) {
+    if (widget.initialTab == 0) {
+      return PatientBookingFlowPage(api: widget.api, patient: patient);
+    }
+    final visible =
+        appointments.where((row) => upcoming(row as Map) != showPast).toList()
+          ..sort(
+            (a, b) => showPast
+                ? b['starts_at'].toString().compareTo(a['starts_at'].toString())
+                : a['starts_at'].toString().compareTo(
+                    b['starts_at'].toString(),
+                  ),
+          );
+    final options = profiles.isEmpty ? [patient] : profiles;
+    return TheraAccountPage(
+      title: 'مواعيدي',
+      busy: busy,
+      error: error,
+      onRetry: reload,
+      onRefresh: reload,
+      children: [
+        Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: accountLine),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Row(
+            children: [
+              const TheraDesignIcon('users-round', size: 17),
+              const SizedBox(width: 9),
+              Expanded(
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    key: const ValueKey('appointments_patient'),
+                    isDense: true,
+                    value: patient['public_id'] as String,
+                    isExpanded: true,
+                    dropdownColor: Colors.white,
+                    style: const TextStyle(
+                      fontFamily: 'Almarai',
+                      fontSize: 12,
+                      color: accountInk,
+                      height: 1.6,
+                    ),
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: accountBlue,
+                    ),
+                    items: options
+                        .map(
+                          (profile) => DropdownMenuItem<String>(
+                            value: profile['public_id'] as String,
+                            child: Text('${profile['name']}'),
+                          ),
+                        )
+                        .toList(),
+                    selectedItemBuilder: (context) => options
+                        .map(
+                          (profile) => Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '${'المستفيد'.tr(context)}: ',
+                                    style: const TextStyle(
+                                      color: accountMuted,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                  TextSpan(text: '${profile['name']}'),
+                                ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: busy
+                        ? null
+                        : (id) {
+                            if (id == null || id == patient['public_id']) {
+                              return;
+                            }
+                            setState(() {
+                              patient = Map.of(
+                                options.firstWhere(
+                                  (profile) => profile['public_id'] == id,
+                                ),
+                              );
+                              appointments = [];
+                              showPast = false;
+                            });
+                            reload();
+                          },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Row(
+          children: [
+            for (final past in [false, true]) ...[
+              TextButton(
+                key: ValueKey(
+                  past ? 'appointments_past' : 'appointments_upcoming',
+                ),
+                onPressed: busy ? null : () => setState(() => showPast = past),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: showPast == past
+                      ? const Color(0xffeaf0fe)
+                      : Colors.white,
+                  foregroundColor: showPast == past
+                      ? accountBlue
+                      : accountMuted,
+                  side: BorderSide(
+                    color: showPast == past ? accountBlue : accountLine,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  textStyle: const TextStyle(
+                    fontFamily: 'Almarai',
+                    fontSize: 11,
+                    height: 1.6,
+                  ),
+                ),
+                child: Text((past ? 'السابقة' : 'القادمة').tr(context)),
+              ),
+              if (!past) const SizedBox(width: 5),
+            ],
           ],
         ),
-        actions: [
-          IconButton(
-            onPressed: busy ? null : reload,
-            icon: const Icon(Icons.refresh),
+        if (!busy && visible.isEmpty && error == null)
+          const AccountNote('ما فيه مواعيد بهالقائمة.'),
+        for (final row in visible)
+          TheraAppointmentTile(
+            key: ValueKey('appointment_${row['id']}'),
+            appointment: Map<String, dynamic>.from(row as Map),
+            statusLabel: bookingDisplayState(row).tr(context),
+            onTap: busy ? null : () => details(Map<String, dynamic>.from(row)),
           ),
-        ],
-      ),
-      body: TabBarView(
-        children: [
-          DoctorPage(searchTab: true, patient: widget.patient),
-          RefreshIndicator(
-            onRefresh: reload,
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                if (busy) const LinearProgressIndicator(),
-                if (error != null)
-                  PatientText(
-                    error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+        OutlinedButton(
+          key: const ValueKey('appointments_new'),
+          onPressed: busy
+              ? null
+              : () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => PatientBookingFlowPage(
+                        api: widget.api,
+                        patient: Map.of(patient),
+                      ),
                     ),
-                  ),
-                if (!busy && appointments.isEmpty)
-                  const PatientText('لا توجد مواعيد بعد'),
-                for (final row in appointments)
-                  PatientPanel(
-                    child: ListTile(
-                      title: PatientText(
-                        '${row['doctor']['name']} — ${row['service_name']}',
-                      ),
-                      subtitle: PatientText(
-                        '${DateTime.parse(row['starts_at'] as String).toLocal()}\n${bookingState(row['status'])} ${row['is_test'] == true ? '— تجريبي' : ''}',
-                      ),
-                      trailing: const Icon(Icons.chevron_left),
-                      onTap: () =>
-                          details(Map<String, dynamic>.from(row as Map)),
-                    ),
-                  ),
-                if (lastPage > 1)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      TextButton(
-                        onPressed: busy || page <= 1
-                            ? null
-                            : () {
-                                page--;
-                                reload();
-                              },
-                        child: const PatientText('السابق'),
-                      ),
-                      Text('$page / $lastPage'),
-                      TextButton(
-                        onPressed: busy || page >= lastPage
-                            ? null
-                            : () {
-                                page++;
-                                reload();
-                              },
-                        child: const PatientText('التالي'),
-                      ),
-                    ],
-                  ),
-              ],
+                  );
+                  if (mounted) reload();
+                },
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(double.infinity, 49),
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: accountLine),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
             ),
           ),
-        ],
-      ),
-    ),
-  );
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.add_rounded, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'حجز موعد جديد'.tr(context),
+                style: const TextStyle(
+                  fontFamily: 'Almarai',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class AppointmentPage extends StatefulWidget {
@@ -278,150 +369,26 @@ class AppointmentPage extends StatefulWidget {
 }
 
 class _AppointmentPageState extends State<AppointmentPage> {
-  bool payFull = false;
-  Future<void> review() async {
-    final comment = TextEditingController();
-    double rating = 5;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          title: const PatientText('تقييم زيارة مكتملة'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PatientText('${rating.round()} / 5'),
-                Slider(
-                  value: rating,
-                  min: 1,
-                  max: 5,
-                  divisions: 4,
-                  onChanged: (value) => setDialog(() => rating = value),
-                ),
-                TextField(
-                  controller: comment,
-                  maxLength: 1000,
-                  decoration: InputDecoration(
-                    labelText: 'تعليق اختياري'.tr(context),
-                  ),
-                ),
-                const PatientText(
-                  'التقييم يخضع للمراجعة قبل النشر. تجنب ذكر بياناتك الطبية الخاصة.',
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const PatientText('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const PatientText('إرسال للمراجعة'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed == true) {
-      await perform('PUT', '/review', {
-        'rating': rating.round(),
-        'comment': comment.text.trim(),
-      });
-    }
-    comment.dispose();
-  }
-
-  Future<void> reschedule() async {
-    final now = DateTime.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: now,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: DateTime(now.year + 1, now.month, now.day),
-    );
-    if (date == null) return;
-    setState(() => busy = true);
-    try {
-      final day =
-          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-      final response = await widget.api.request(
-        'GET',
-        'services/${record['doctor_service_id']}/availability?date=$day',
-      );
-      if (!mounted) return;
-      final slots = response['data']['slots'] as List;
-      final selected = await showDialog<String>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const PatientText('اختيار الوقت الجديد'),
-          children: [
-            if (slots.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: PatientText('لا يوجد وقت متاح في هذا اليوم'),
-              ),
-            for (final slot in slots)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, slot.toString()),
-                child: PatientText(slot.toString()),
-              ),
-          ],
-        ),
-      );
-      if (selected != null) {
-        await perform('PATCH', '', {
-          'action': 'reschedule',
-          'revision': record['revision'],
-          'reason': 'أعاد المريض اختيار الموعد من التطبيق',
-          'date': day,
-          'time': selected,
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => error = e.toString().replaceFirst('Exception: ', ''));
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> scan() async {
-    final code = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const FacilityQrScanPage()),
-    );
-    if (code != null && mounted) {
-      await perform('POST', '/check-in', {'code': code});
-    }
-  }
-
-  late Map<String, dynamic> record = widget.initial;
+  late Map<String, dynamic> record = Map.of(widget.initial);
   bool busy = false;
   String? error;
-  String? paymentKey;
   String get path =>
       'patients/${widget.patient['public_id']}/appointments/${record['id']}';
-  Future<void> perform(
-    String method,
-    String suffix,
-    Map<String, dynamic>? body, {
-    bool payment = false,
-  }) async {
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  Future<void> run(Future<void> Function() action) async {
+    if (busy) return;
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      await widget.api.request(method, '$path$suffix', body);
-      if (payment) paymentKey = null;
-      final r = await widget.api.request('GET', path);
-      if (mounted) {
-        setState(() => record = Map<String, dynamic>.from(r['data'] as Map));
-      }
+      await action();
     } catch (e) {
       if (mounted) {
         setState(() => error = e.toString().replaceFirst('Exception: ', ''));
@@ -431,146 +398,341 @@ class _AppointmentPageState extends State<AppointmentPage> {
     }
   }
 
-  Future<void> cancel() async {
-    final reason = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const PatientText('إلغاء الموعد'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const PatientText(
-              'سيعكس المبلغ التجريبي. أي تحصيل حقيقي يعالجه الطبيب وفق السياسة المعتمدة.',
-            ),
-            TextField(
-              controller: reason,
-              decoration: InputDecoration(labelText: 'السبب'.tr(context)),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const PatientText('رجوع'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const PatientText('تأكيد الإلغاء'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true && reason.text.trim().isNotEmpty) {
-      await perform('PATCH', '', {
-        'action': 'cancel',
-        'revision': record['revision'],
-        'reason': reason.text.trim(),
-      });
+  Future<void> loadRecord() async {
+    final response = await widget.api.request('GET', path);
+    if (mounted) {
+      setState(
+        () => record = Map<String, dynamic>.from(response['data'] as Map),
+      );
     }
   }
 
+  Future<void> refresh() => run(loadRecord);
+
+  Future<void> action(AppointmentAction action) async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PatientAppointmentActionPage(
+          api: widget.api,
+          patient: widget.patient,
+          appointment: record,
+          action: action,
+        ),
+      ),
+    );
+    if (changed == true && mounted) await refresh();
+  }
+
+  Future<void> payment() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => PatientBookingFlowPage(
+          api: widget.api,
+          patient: widget.patient,
+          initialAppointment: record,
+        ),
+      ),
+    );
+    if (mounted) await refresh();
+  }
+
+  Future<void> queue() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => PatientAppointmentQueuePage(
+          api: widget.api,
+          patient: widget.patient,
+          appointment: record,
+        ),
+      ),
+    );
+    if (mounted) await refresh();
+  }
+
+  Future<void> scan() async {
+    final start = DateTime.tryParse(
+      record['starts_at']?.toString() ?? '',
+    )?.toLocal();
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FacilityQrScanPage(
+          canScan: start != null && DateUtils.isSameDay(start, DateTime.now()),
+        ),
+      ),
+    );
+    if (code == null || !mounted) return;
+    var checkedIn = false;
+    await run(() async {
+      await widget.api.request('POST', '$path/check-in', {'code': code});
+      await loadRecord();
+      if (mounted) {
+        TheraFeedback.success(context, message: 'تم تسجيل الوصول'.tr(context));
+        checkedIn = true;
+      }
+    });
+    if (checkedIn && mounted) await queue();
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const PatientText('تفاصيل الموعد')),
-    body: ListView(
-      padding: const EdgeInsets.all(24),
+  Widget build(BuildContext context) {
+    final status = record['status'];
+    final active = ['confirmed', 'pending_payment'].contains(status);
+    final paid = (record['paid_minor'] as num?)?.toInt() ?? 0;
+    final refunded = (record['refunded_minor'] as num?)?.toInt() ?? 0;
+    final remaining = (record['remaining_minor'] as num?)?.toInt() ?? 0;
+    final policy = record['payment_policy'] as Map? ?? {};
+    final queueState = record['queue_state'];
+    final canPay =
+        remaining > 0 &&
+        ((active &&
+                (status == 'pending_payment' ||
+                    (record['required_minor'] as num? ?? 0) > paid ||
+                    queueState == 'waiting_payment')) ||
+            (status == 'completed' &&
+                policy['remaining_timing'] == 'after_visit'));
+    final change = record['change'] is Map ? record['change'] as Map : null;
+    final source = {
+      'patient_app': 'حجز من التطبيق',
+      'doctor': 'حجزه الطبيب',
+      'facility': 'حجزه المركز',
+    }[record['source']];
+    return TheraAccountPage(
+      title: 'تفاصيل الموعد',
+      busy: busy,
+      error: error,
+      onRetry: refresh,
+      onRefresh: refresh,
       children: [
-        if (busy) const LinearProgressIndicator(),
-        if (error != null)
-          PatientText(
-            error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        PatientText(
-          '${widget.patient['name']}',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        PatientText(
-          '${record['doctor']['name']}\n${record['facility']['name']}\n${record['service_name']}\n${DateTime.parse(record['starts_at'] as String).toLocal()}',
-        ),
-        PatientText(
-          'حالة الموعد: ${bookingState(record['status'])}\nحالة الدفع: ${bookingState(record['payment_status'])}\nالوصول والدور: ${bookingState(record['queue_state'])}',
-        ),
-        if (record['ahead'] != null)
-          PatientText('عدد المنتظرين قبلك: ${record['ahead']}'),
-        if (record['is_test'] == true)
-          const PatientText(
-            'موعد ودفع تجريبيان — لا يوجد تحصيل مالي حقيقي',
-            style: TextStyle(color: Colors.deepOrange),
-          ),
-        PatientText(
-          'القيمة: ${bookingMoney(record['price_minor'], record['currency'] as String)}\nالمطلوب عند الحجز: ${bookingMoney(record['required_minor'], record['currency'] as String)}\nالمدفوع: ${bookingMoney(record['paid_minor'], record['currency'] as String)}\nالمتبقي: ${bookingMoney(record['remaining_minor'], record['currency'] as String)}',
-        ),
-        if (record['hold_expires_at'] != null)
-          PatientText(
-            'مهلة التأكيد: ${DateTime.parse(record['hold_expires_at'] as String).toLocal()}',
-          ),
-        if (record['is_test'] == true &&
-            [
-              'pending_payment',
-              'confirmed',
-              'completed',
-            ].contains(record['status'])) ...[
-          CheckboxListTile(
-            value: payFull,
-            onChanged: busy
-                ? null
-                : (value) => setState(() => payFull = value ?? false),
-            title: const PatientText('دفع المتبقي كاملًا إذا سمحت السياسة'),
-          ),
-          for (final outcome in ['succeeded', 'failed', 'pending'])
-            OutlinedButton(
-              onPressed: busy
-                  ? null
-                  : () {
-                      paymentKey ??= bookingRequestKey();
-                      perform('POST', '/payments', {
-                        'request_key': paymentKey,
-                        'outcome': outcome,
-                        'pay_full': payFull,
-                      }, payment: true);
-                    },
-              child: PatientText(
-                {
-                  'succeeded': 'تجربة دفع ناجح',
-                  'failed': 'تجربة دفع فاشل',
-                  'pending': 'تجربة نتيجة غير معروفة',
-                }[outcome]!,
-              ),
+        BookingIdentity(patient: widget.patient),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            AccountBadge(
+              bookingDisplayState(record),
+              warning: !['confirmed', 'completed'].contains(status),
             ),
-          OutlinedButton(
+            if (status == 'confirmed' && change?['kind'] == 'rescheduled')
+              const AccountBadge('تغيّر الموعد', blue: true),
+            if (source != null) AccountBadge(source, blue: true),
+            if (record['is_test'] == true)
+              const AccountBadge('تجريبي', warning: true),
+          ],
+        ),
+        if (change != null)
+          AccountCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  (change['kind'] == 'rescheduled'
+                          ? 'تفاصيل تغيير الموعد'
+                          : 'تفاصيل الإلغاء')
+                      .tr(context),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (change['by'] != null)
+                  AccountValue(
+                    change['kind'] == 'rescheduled'
+                        ? 'عدّل الموعد'
+                        : 'ألغى الموعد',
+                    {
+                          'patient_app': 'أنت',
+                          'doctor': 'الطبيب',
+                          'facility': 'المركز',
+                        }[change['by']] ??
+                        'غير محدد',
+                  ),
+                if (change['from_starts_at'] != null)
+                  AccountValue(
+                    'الموعد السابق',
+                    accountDate(change['from_starts_at'], time: true),
+                  ),
+                if (change['kind'] == 'rescheduled' &&
+                    change['starts_at'] != null)
+                  AccountValue(
+                    'الموعد الجديد',
+                    accountDate(change['starts_at'], time: true),
+                  ),
+                if (change['reason'] != null)
+                  AccountValue('السبب', '${change['reason']}'),
+              ],
+            ),
+          ),
+        BookingSummary(appointment: record),
+        if (record['bank_transfer']?['status'] == 'pending')
+          const AccountNote('الحوالة بانتظار مراجعة إدارة ثيرا'),
+        if (record['bank_transfer']?['status'] == 'rejected')
+          AccountNote(
+            '${'لم تُعتمد الحوالة'.tr(context)}: ${record['bank_transfer']['review_reason'] ?? ''}',
+          ),
+        if (active || status == 'completed' || paid > 0 || refunded > 0)
+          AccountCard(
+            child: Column(
+              children: [
+                AccountValue(
+                  status == 'cancelled' ? 'الرصيد المحفوظ' : 'المدفوع',
+                  bookingMoney(paid, record['currency'] as String),
+                ),
+                if (status != 'cancelled')
+                  AccountValue(
+                    'المتبقي',
+                    bookingMoney(remaining, record['currency'] as String),
+                  ),
+                if (refunded > 0)
+                  AccountValue(
+                    'المسترد',
+                    bookingMoney(refunded, record['currency'] as String),
+                  ),
+              ],
+            ),
+          ),
+        if (status == 'cancelled' && paid > 0 && record['is_test'] != true)
+          const AccountNote(
+            'تابع قرار الإدارة ومبلغ الاسترداد وإثبات التحويل من صفحة متابعة الاسترداد.',
+          ),
+        if (status == 'cancelled' && record['bank_transfer'] != null)
+          AccountButton(
+            key: const ValueKey('appointment_refunds'),
+            label: 'متابعة الاسترداد',
+            secondary: true,
             onPressed: busy
                 ? null
-                : () => perform('POST', '/payments/resolve', null),
-            child: const PatientText('التحقق من محاولة الدفع السابقة'),
+                : () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => PatientRefundsPage(
+                          api: widget.api,
+                          patient: widget.patient,
+                          appointment: record,
+                        ),
+                      ),
+                    );
+                    if (mounted) await refresh();
+                  },
           ),
-        ],
-        OutlinedButton(
-          onPressed: busy ? null : () => perform('GET', '', null),
-          child: const PatientText('تحديث حالة الموعد'),
+        if (status == 'completed')
+          AccountButton(
+            label: 'عرض ملخص الزيارة',
+            onPressed: busy
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => PatientRecordsPage(
+                        api: widget.api,
+                        patient: widget.patient,
+                      ),
+                    ),
+                  ),
+          ),
+        if (status == 'confirmed')
+          AccountButton(
+            key: const ValueKey('appointment_check_in'),
+            icon: 'scan-line',
+            label:
+                [
+                  'ready',
+                  'called',
+                  'in_visit',
+                  'waiting_payment',
+                ].contains(queueState)
+                ? 'متابعة الدور'
+                : 'تسجيل الوصول',
+            onPressed: busy
+                ? null
+                : [
+                    'ready',
+                    'called',
+                    'in_visit',
+                    'waiting_payment',
+                  ].contains(queueState)
+                ? queue
+                : scan,
+          ),
+        if (canPay)
+          AccountButton(
+            key: const ValueKey('appointment_payment'),
+            label: record['payment_pending'] == true
+                ? 'متابعة مراجعة الحوالة'
+                : 'إرفاق حوالة الدفع',
+            onPressed: busy ? null : payment,
+          ),
+        if (record['can_edit'] == true && record['payment_pending'] != true)
+          AccountLink(
+            key: const ValueKey('appointment_reschedule'),
+            fontSize: 14,
+            title: 'إعادة الجدولة',
+            icon: 'calendar-clock',
+            onTap: busy ? null : () => action(AppointmentAction.reschedule),
+          ),
+        if ((record['can_edit'] == true || status == 'pending_payment') &&
+            record['payment_pending'] != true)
+          AccountLink(
+            key: const ValueKey('appointment_cancel'),
+            fontSize: 14,
+            title: 'إلغاء الموعد',
+            icon: 'calendar-x',
+            onTap: busy ? null : () => action(AppointmentAction.cancel),
+          ),
+        if (paid > 0)
+          AccountLink(
+            key: const ValueKey('appointment_receipt'),
+            fontSize: 14,
+            title: 'عرض إيصال الدفعة',
+            icon: 'receipt-text',
+            onTap: busy
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => PatientAppointmentReceiptPage(
+                        patient: widget.patient,
+                        appointment: record,
+                      ),
+                    ),
+                  ),
+          ),
+        if (status == 'completed')
+          AccountLink(
+            key: const ValueKey('appointment_review'),
+            title: 'تقييم الزيارة',
+            icon: 'star',
+            onTap: busy ? null : () => action(AppointmentAction.review),
+          ),
+        if (status == 'completed')
+          AccountLink(
+            key: const ValueKey('appointment_facility_review'),
+            title: 'تقييم المركز',
+            icon: 'star',
+            onTap: busy ? null : () => action(AppointmentAction.facilityReview),
+          ),
+        AccountButton(
+          key: const ValueKey('appointment_all'),
+          label: 'كل المواعيد',
+          secondary: true,
+          onPressed: busy
+              ? null
+              : () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => PatientBookingsPage(
+                      api: widget.api,
+                      patient: widget.patient,
+                      initialTab: 1,
+                    ),
+                  ),
+                ),
         ),
-        if (record['can_edit'] == true || record['status'] == 'pending_payment')
-          OutlinedButton(
-            onPressed: busy ? null : cancel,
-            child: const PatientText('إلغاء الموعد'),
-          ),
-        if (record['can_edit'] == true)
-          OutlinedButton(
-            onPressed: busy ? null : reschedule,
-            child: const PatientText('إعادة الجدولة'),
-          ),
-        if (record['status'] == 'confirmed')
-          FilledButton(
-            onPressed: busy ? null : scan,
-            child: const PatientText('تسجيل الوصول بالرمز المطبوع'),
-          ),
-        if (record['status'] == 'completed')
-          OutlinedButton(
-            onPressed: busy ? null : review,
-            child: const PatientText('تقييم الزيارة'),
-          ),
       ],
-    ),
-  );
+    );
+  }
 }

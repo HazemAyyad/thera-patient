@@ -7,13 +7,14 @@ import '../../core/shared_widgets/custom_button.dart';
 import '../../core/shared_widgets/custom_text_form_feild.dart';
 import '../../core/theming/colors.dart';
 import '../../core/theming/styles.dart';
+import '../../core/shared_widgets/thera_success.dart';
+import '../../core/shared_widgets/thera_states.dart';
+import 'password_flow.dart';
 
 Future<void> showPatientRecovery(BuildContext context, String email) =>
     Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (_) => PatientAccountFormPage(recoveryEmail: email),
-      ),
+      MaterialPageRoute(builder: (_) => PatientPasswordPage(email: email)),
     );
 
 Future<void> savePatientProfile(
@@ -21,11 +22,15 @@ Future<void> savePatientProfile(
   Map<String, dynamic> data,
 ) async {
   final session = context.read<PatientSession>();
+  if (session.state.busy) return;
   final ok = await session.run(() async {
     await session.api.request('PUT', 'patient/profile', data);
     await session.load();
   });
-  if (ok && context.mounted) Navigator.pop(context);
+  if (ok && context.mounted) {
+    TheraFeedback.success(context, message: 'تم حفظ البيانات'.tr(context));
+    Navigator.pop(context);
+  }
 }
 
 class PatientAccountFormPage extends StatefulWidget {
@@ -81,11 +86,7 @@ class _PatientAccountFormPageState extends State<PatientAccountFormPage> {
             Image.asset('assets/images/thera-logo.png', height: 82.h),
             SizedBox(height: 24.h),
             if (busy) const LinearProgressIndicator(),
-            if (error != null)
-              PatientText(
-                error!,
-                style: const TextStyle(color: AppColors.redColor),
-              ),
+            if (error != null) TheraMessage(message: error!),
             if (recovery)
               CustomTextFormFeild(
                 controller: email,
@@ -173,7 +174,17 @@ class _PatientAccountFormPageState extends State<PatientAccountFormPage> {
                         },
                       );
                       if (!recovery) await session.load();
-                      if (context.mounted) Navigator.pop(context);
+                      if (context.mounted) {
+                        TheraFeedback.success(
+                          context,
+                          message:
+                              (recovery
+                                      ? 'تم تغيير كلمة المرور'
+                                      : 'تم توثيق رقم الهاتف')
+                                  .tr(context),
+                        );
+                        Navigator.pop(context);
+                      }
                     }),
             ),
           ],

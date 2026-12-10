@@ -5,10 +5,16 @@ import 'patient_alerts.dart';
 import 'patient_api.dart';
 
 class PatientSessionState {
-  const PatientSessionState({this.data, this.busy = false, this.error});
+  const PatientSessionState({
+    this.data,
+    this.busy = false,
+    this.error,
+    this.locked = false,
+  });
   final Map<String, dynamic>? data;
   final bool busy;
   final String? error;
+  final bool locked;
 }
 
 class PatientSession extends Cubit<PatientSessionState> {
@@ -21,10 +27,14 @@ class PatientSession extends Cubit<PatientSessionState> {
   void Function()? onAuthenticated;
 
   Future<bool> run(Future<void> Function() action) async {
-    emit(PatientSessionState(data: state.data, busy: true));
+    emit(
+      PatientSessionState(data: state.data, busy: true, locked: state.locked),
+    );
     try {
       await action();
-      if (!isClosed) emit(PatientSessionState(data: state.data));
+      if (!isClosed) {
+        emit(PatientSessionState(data: state.data, locked: state.locked));
+      }
       return true;
     } catch (e) {
       if (!isClosed) {
@@ -32,6 +42,7 @@ class PatientSession extends Cubit<PatientSessionState> {
           PatientSessionState(
             data: state.data,
             error: e.toString().replaceFirst('Exception: ', ''),
+            locked: state.locked,
           ),
         );
       }
@@ -49,26 +60,47 @@ class PatientSession extends Cubit<PatientSessionState> {
     await api.restore();
     if (api.token == null) return;
     if (await api.storage.read(key: 'thera_biometric') == 'true') {
-      final reason = PatientLanguage.locale.value.languageCode == 'en'
-          ? 'Unlock your saved THERA session'
-          : 'افتح حساب THERA المحفوظ';
-      bool unlocked = false;
-      try {
-        unlocked = await LocalAuthentication().authenticate(
-          localizedReason: reason,
-          options: const AuthenticationOptions(stickyAuth: true),
-        );
-      } catch (_) {
-        api.token = null;
-        rethrow;
-      }
-      if (!unlocked) {
-        api.token = null;
-        return;
-      }
+      emit(const PatientSessionState(locked: true));
+      return;
     }
     await load();
   }).then((_) {});
+
+  Future<bool> unlockSavedSession() => run(() async {
+    if (!state.locked || api.token == null) return;
+    final english = PatientLanguage.locale.value.languageCode == 'en';
+    bool unlocked;
+    try {
+      unlocked = await LocalAuthentication().authenticate(
+        localizedReason: english
+            ? 'Unlock your saved THERA session'
+            : 'افتح حساب THERA المحفوظ',
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
+      );
+    } catch (_) {
+      throw Exception(
+        english
+            ? 'Biometric authentication is unavailable. Try again or use your password.'
+            : 'تعذّر استخدام البصمة. حاول مجددًا أو استخدم كلمة المرور.',
+      );
+    }
+    if (!unlocked) {
+      throw Exception(
+        english
+            ? 'Biometrics were not confirmed. Try again or use your password.'
+            : 'لم يتم تأكيد البصمة. يمكنك المحاولة مجددًا أو استخدام كلمة المرور.',
+      );
+    }
+    await load();
+  });
+
+  void usePassword() {
+    api.token = null;
+    emit(const PatientSessionState());
+  }
 
   Future<void> load() async {
     final data =

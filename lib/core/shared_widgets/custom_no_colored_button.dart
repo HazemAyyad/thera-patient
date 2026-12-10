@@ -17,14 +17,16 @@ class CustomNoColoredButton extends StatelessWidget {
     this.onPressed,
     required this.text,
     this.hasImage,
-    this.iconImage, this.width, this.height,
+    this.iconImage,
+    this.width,
+    this.height,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: width??345.w,
-      height:height?? 48.h,
+      width: width ?? 345.w,
+      height: height ?? 48.h,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8.sp),
         gradient: const LinearGradient(
@@ -49,30 +51,29 @@ class CustomNoColoredButton extends StatelessWidget {
           ),
           child: hasImage == true && iconImage != null
               ? Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                text,
-                style: TextStyles.font20Weight700White.copyWith(
-                  color: AppColors.blueColor,
-                ),
-              ),
-              SizedBox(width: 5.w),
-              SvgPicture.asset(iconImage!),
-            ],
-          )
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      text,
+                      style: TextStyles.font20Weight700White.copyWith(
+                        color: AppColors.blueColor,
+                      ),
+                    ),
+                    SizedBox(width: 5.w),
+                    SvgPicture.asset(iconImage!),
+                  ],
+                )
               : Center(
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyles.font20Weight700White.copyWith(
-                color: AppColors.blueColor,
-              ),
-            ),
-          ),
+                  child: Text(
+                    text,
+                    textAlign: TextAlign.center,
+                    style: TextStyles.font20Weight700White.copyWith(
+                      color: AppColors.blueColor,
+                    ),
+                  ),
+                ),
         ),
       ),
     );
   }
 }
-

@@ -1,14 +1,15 @@
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../core/shared_widgets/custom_button.dart';
 import '../../core/shared_widgets/custom_button_with_radial_gradiant.dart';
-import '../../core/theming/colors.dart';
 import '../../core/theming/styles.dart';
 import '../medicine/widgets/container_of_medicine_details.dart';
-import '../../core/shared_widgets/patient_panel.dart';
 import '../../core/localization/patient_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../../core/services/patient_api.dart';
+import '../../core/shared_widgets/thera_success.dart';
+import '../../core/shared_widgets/thera_account_page.dart';
+import '../../core/shared_widgets/thera_states.dart';
 import '../../core/services/patient_alerts.dart';
 import 'bookings.dart';
 import 'records.dart';
@@ -60,6 +61,8 @@ class PatientNotificationsPage extends StatefulWidget {
 }
 
 class _PatientNotificationsPageState extends State<PatientNotificationsPage> {
+  bool pushEnabled = false;
+  int page = 1, lastPage = 1;
   List<dynamic> rows = [];
   String? error;
   bool busy = false;
@@ -70,6 +73,7 @@ class _PatientNotificationsPageState extends State<PatientNotificationsPage> {
   }
 
   Future<void> run(Future<void> Function() action) async {
+    if (busy) return;
     setState(() {
       busy = true;
       error = null;
@@ -77,7 +81,7 @@ class _PatientNotificationsPageState extends State<PatientNotificationsPage> {
     try {
       await action();
     } catch (e) {
-      if (mounted) {
+      if (mounted && context.mounted) {
         setState(() => error = e.toString().replaceFirst('Exception: ', ''));
       }
     } finally {
@@ -88,80 +92,103 @@ class _PatientNotificationsPageState extends State<PatientNotificationsPage> {
   }
 
   Future<void> load() => run(() async {
-    final r = await widget.api.request('GET', 'notifications');
+    final r = await widget.api.request('GET', 'notifications?page=$page');
+    final enabled =
+        await widget.api.storage.read(key: 'thera_push_enabled') == 'true';
     if (mounted) {
-      setState(() => rows = r['data'] as List);
+      setState(() {
+        rows = r['data'] as List;
+        lastPage = (r['meta']?['last_page'] as num?)?.toInt() ?? 1;
+        pushEnabled = enabled;
+      });
     }
   });
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const PatientText('الإشعارات'),
-      actions: [
-        IconButton(
-          onPressed: busy ? null : load,
-          icon: const Icon(Icons.refresh),
+  Widget build(BuildContext context) => TheraAccountPage(
+    title: 'مركز الإشعارات',
+    busy: busy,
+    error: error,
+    onRetry: load,
+    onRefresh: load,
+    children: [
+      AccountButton(
+        label: pushEnabled ? 'إيقاف إشعارات الهاتف' : 'تفعيل إشعارات الهاتف',
+        secondary: true,
+        onPressed: busy
+            ? null
+            : () => run(() async {
+                final next = !pushEnabled;
+                await PatientAlerts.instance.enable(next);
+                if (mounted && context.mounted) {
+                  setState(() => pushEnabled = next);
+                  TheraFeedback.success(
+                    context,
+                    message:
+                        (next ? 'تم تفعيل الإشعارات' : 'تم إيقاف الإشعارات').tr(
+                          context,
+                        ),
+                  );
+                }
+              }),
+      ),
+      if (rows.isEmpty && !busy && error == null)
+        const TheraEmptyState(
+          title: 'لا توجد إشعارات بعد',
+          description: 'تحديثات مواعيدك ومستنداتك ستظهر هنا.',
+          icon: Icons.notifications_none_rounded,
         ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (busy) const LinearProgressIndicator(),
-        if (error != null)
-          PatientText(
-            error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        OutlinedButton(
-          onPressed: busy
+      for (final row in rows)
+        AccountLink(
+          title: row['kind'] == 'medical_document'
+              ? 'مستند طبي متاح'
+              : 'تحديث على الموعد',
+          subtitle:
+              '${row['patient_name']} · ${accountDate(row['created_at'], time: true)}',
+          icon: row['read_at'] == null ? 'bell' : 'calendar-days',
+          onTap: busy
               ? null
-              : () => run(() => PatientAlerts.instance.enable(true)),
-          child: const PatientText('تفعيل إشعارات الهاتف'),
+              : () => run(() async {
+                  await openPatientNotification(
+                    context,
+                    widget.api,
+                    row['id'].toString(),
+                  );
+                  final response = await widget.api.request(
+                    'GET',
+                    'notifications?page=$page',
+                  );
+                  if (mounted) setState(() => rows = response['data'] as List);
+                }),
         ),
-        TextButton(
-          onPressed: busy
-              ? null
-              : () => run(() => PatientAlerts.instance.enable(false)),
-          child: const PatientText('إيقاف إشعارات الهاتف'),
-        ),
-        if (rows.isEmpty && !busy) const PatientText('لا توجد إشعارات بعد'),
-        for (final row in rows)
-          PatientPanel(
-            child: ListTile(
-              leading: Icon(
-                row['read_at'] == null
-                    ? Icons.notifications_active
-                    : Icons.notifications_none,
-              ),
-              title: PatientText(
-                row['kind'] == 'medical_document'
-                    ? 'مستند طبي متاح'
-                    : 'تحديث على الموعد',
-              ),
-              subtitle: PatientText(
-                '${row['patient_name']}\n${DateTime.parse(row['created_at'] as String).toLocal()}',
-              ),
-              onTap: busy
+      if (lastPage > 1)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: busy || page == 1
                   ? null
-                  : () => run(() async {
-                      await openPatientNotification(
-                        context,
-                        widget.api,
-                        row['id'].toString(),
-                      );
-                      final r = await widget.api.request(
-                        'GET',
-                        'notifications',
-                      );
-                      if (mounted) {
-                        setState(() => rows = r['data'] as List);
-                      }
-                    }),
+                  : () {
+                      page--;
+                      load();
+                    },
+              child: Text('السابق'.tr(context)),
             ),
-          ),
-      ],
-    ),
+            Text('$page / $lastPage'),
+            TextButton(
+              onPressed: busy || page == lastPage
+                  ? null
+                  : () {
+                      page++;
+                      load();
+                    },
+              child: Text('التالي'.tr(context)),
+            ),
+          ],
+        ),
+      const AccountNote(
+        'عند فتح الإشعار، يتحقق التطبيق من المستفيد والصلاحية.',
+      ),
+    ],
   );
 }
 
@@ -282,6 +309,9 @@ class _PatientRemindersPageState extends State<PatientRemindersPage> {
         setState(() => rows = r['data'] as List);
       }
       await PatientAlerts.instance.syncReminders();
+      if (mounted) {
+        TheraFeedback.success(context, message: 'تم حفظ التذكير'.tr(context));
+      }
     });
   }
 
@@ -328,11 +358,7 @@ class _PatientRemindersPageState extends State<PatientRemindersPage> {
               style: TextStyles.font13Weight400LightenGrey,
             ),
             if (busy) const LinearProgressIndicator(),
-            if (error != null)
-              PatientText(
-                error!,
-                style: const TextStyle(color: AppColors.redColor),
-              ),
+            if (error != null) TheraMessage(message: error!),
             Align(
               alignment: Alignment.centerRight,
               child: PatientText(
@@ -370,6 +396,12 @@ class _PatientRemindersPageState extends State<PatientRemindersPage> {
                           setState(() => rows = result['data'] as List);
                         }
                         await PatientAlerts.instance.syncReminders();
+                        if (mounted && context.mounted) {
+                          TheraFeedback.success(
+                            context,
+                            message: 'تم حذف التذكير'.tr(context),
+                          );
+                        }
                       }),
               ),
               SizedBox(height: 16.h),

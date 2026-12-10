@@ -163,7 +163,8 @@ class _CustomTextFormFeildState extends State<CustomTextFormFeild> {
                 onFieldSubmitted: widget.onFieldSubmitted,
                 autofocus: widget.autoFocus,
                 focusNode: widget.focusNode,
-                controller: widget.controller ??
+                controller:
+                    widget.controller ??
                     (widget.initialText != null
                         ? TextEditingController(text: widget.initialText)
                         : null),
@@ -173,7 +174,8 @@ class _CustomTextFormFeildState extends State<CustomTextFormFeild> {
                 onSaved: widget.onSave,
                 onChanged: widget.onChanged,
                 inputFormatters:
-                widget.inputFormatters ?? [EnglishArabicTextInputFormatter()],
+                    widget.inputFormatters ??
+                    [EnglishArabicTextInputFormatter()],
                 textDirection: widget.textDirection ?? TextDirection.rtl,
                 maxLength: widget.maxLength,
                 textInputAction: widget.multiLine
@@ -199,26 +201,26 @@ class _CustomTextFormFeildState extends State<CustomTextFormFeild> {
                   hintStyle: TextStyles.font15Weight400LightenGrey,
                   prefixIcon: widget.prefixSvgAsset != null
                       ? Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: SvgPicture.asset(
-                      widget.prefixSvgAsset!,
-                      color: _isFocused
-                          ? const Color(0xff020659)
-                          : widget.hintColor,
-                    ),
-                  )
+                          padding: const EdgeInsets.all(12.0),
+                          child: SvgPicture.asset(
+                            widget.prefixSvgAsset!,
+                            color: _isFocused
+                                ? const Color(0xff020659)
+                                : widget.hintColor,
+                          ),
+                        )
                       : widget.prefixIcon,
                   suffixIcon: widget.secure
                       ? IconButton(
-                    icon: Icon(
-                      _showPassword
-                          ? Icons.visibility_off
-                          : Icons.visibility,
-                      color: Colors.grey,
-                    ),
-                    onPressed: () =>
-                        setState(() => _showPassword = !_showPassword),
-                  )
+                          icon: Icon(
+                            _showPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                            color: Colors.grey,
+                          ),
+                          onPressed: () =>
+                              setState(() => _showPassword = !_showPassword),
+                        )
                       : widget.suffixIcon,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 15,
@@ -241,7 +243,9 @@ class _CustomTextFormFeildState extends State<CustomTextFormFeild> {
 class EnglishArabicTextInputFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
-      TextEditingValue oldValue, TextEditingValue newValue) {
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
     return newValue;
   }
 }

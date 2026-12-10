@@ -5,8 +5,9 @@ import 'package:local_auth/local_auth.dart';
 import 'cubit.dart';
 import 'state.dart';
 import '../../../../core/shared_widgets/custom_button.dart';
+import '../../../../core/shared_widgets/thera_success.dart';
+import '../../../../core/localization/patient_strings.dart';
 import '../../../../core/theming/styles.dart';
-import '../../../../core/theming/colors.dart';
 
 class FaceIDBottomSheet {
   static bool _isOpen = false;
@@ -15,7 +16,7 @@ class FaceIDBottomSheet {
     if (_isOpen) return null;
     _isOpen = true;
     final LocalAuthentication localAuth = LocalAuthentication();
-    bool? result = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<bool>(
       context: context,
       isDismissible: false,
       enableDrag: false,
@@ -32,14 +33,9 @@ class FaceIDBottomSheet {
             child: BlocConsumer<FaceIDCubit, FaceIDState>(
               listener: (context, state) {
                 if (state is FaceIDSuccess) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Face ID Authentication successful!',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      backgroundColor: AppColors.blueColor,
-                    ),
+                  TheraFeedback.success(
+                    context,
+                    message: 'تم التحقق ببصمة الوجه'.tr(context),
                   );
                   Navigator.of(context).pop(true);
                 } else if (state is FaceIDFailure) {

@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+
+import '../config/app_environment.dart';
+import 'patient_api_exception.dart';
 
 class PatientApi {
   PatientApi({http.Client? client, FlutterSecureStorage? storage})
@@ -9,10 +13,7 @@ class PatientApi {
       storage = storage ?? const FlutterSecureStorage();
   final http.Client client;
   final FlutterSecureStorage storage;
-  static const baseUrl = String.fromEnvironment(
-    'THERA_API_URL',
-    defaultValue: 'https://thera.dr-bike.shop/public/api/v1',
-  );
+  String get baseUrl => AppConfig.apiBaseUrl;
   String? token;
   void Function()? onUnauthorized;
   Future<void> restore() async {
@@ -34,29 +35,21 @@ class PatientApi {
       if (token != null) 'Authorization': 'Bearer $token',
     });
     if (body != null) request.body = jsonEncode(body);
-    final response = await client
-        .send(request)
-        .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 25));
-    if (response.statusCode == 401) {
-      await clear();
-      onUnauthorized?.call();
-    }
-    Map<String, dynamic> result;
     try {
-      result = jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (_) {
-      throw Exception('تعذر قراءة رد الخادم (${response.statusCode})');
-    }
-    if (response.statusCode >= 400) {
-      final errors = result['errors'];
-      throw Exception(
-        errors is Map && errors.isNotEmpty
-            ? (errors.values.first as List).join('\n')
-            : result['message'] ?? 'تعذر إتمام الطلب',
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 25));
+      return await _decode(response);
+    } on TimeoutException {
+      throw const PatientTimeoutException(
+        'استغرق الاتصال وقتًا أطول من المتوقع. حاول مرة أخرى.',
+      );
+    } on http.ClientException {
+      throw const PatientNetworkException(
+        'تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.',
       );
     }
-    return result;
   }
 
   Future<void> authenticate(String action, Map<String, dynamic> data) async {
@@ -91,42 +84,113 @@ class PatientApi {
     request.files.add(
       http.MultipartFile.fromBytes('proof', bytes, filename: filename),
     );
-    final response = await client
-        .send(request)
-        .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 45));
-    final result = jsonDecode(response.body) as Map<String, dynamic>;
+    try {
+      final response = await client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 45));
+      return await _decode(response);
+    } on TimeoutException {
+      throw const PatientTimeoutException(
+        'استغرق رفع الملف وقتًا أطول من المتوقع.',
+      );
+    } on http.ClientException {
+      throw const PatientNetworkException(
+        'تعذر رفع الملف. تحقق من الإنترنت وحاول مرة أخرى.',
+      );
+    }
+  }
+
+  Future<Uint8List> download(String path) async {
+    try {
+      final response = await client
+          .get(
+            Uri.parse('${baseUrl.replaceFirst(RegExp(r'/+$'), '')}/$path'),
+            headers: {
+              'Accept': 'application/pdf',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 45));
+      if (response.statusCode == 401) {
+        await _expireSession();
+        throw const PatientUnauthorizedException('انتهت الجلسة.');
+      }
+      if (response.statusCode >= 400) {
+        throw PatientApiException(
+          'تعذر تنزيل المستند (${response.statusCode})',
+          statusCode: response.statusCode,
+        );
+      }
+      return response.bodyBytes;
+    } on TimeoutException {
+      throw const PatientTimeoutException(
+        'استغرق تنزيل المستند وقتًا أطول من المتوقع.',
+      );
+    } on http.ClientException {
+      throw const PatientNetworkException(
+        'تعذر تنزيل المستند. تحقق من الإنترنت وحاول مرة أخرى.',
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> _decode(http.Response response) async {
+    Map<String, dynamic> result;
+    try {
+      result = jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException {
+      throw PatientApiException(
+        'تعذر قراءة رد الخادم (${response.statusCode})',
+        statusCode: response.statusCode,
+      );
+    }
+
+    final errors = _normalizeErrors(result['errors']);
+    final message = _message(result, errors);
     if (response.statusCode == 401) {
-      await clear();
-      onUnauthorized?.call();
+      await _expireSession();
+      throw PatientUnauthorizedException(message);
+    }
+    if (response.statusCode == 403) {
+      throw PatientForbiddenException(message);
+    }
+    if (response.statusCode == 422) {
+      throw PatientValidationException(message, errors: errors);
     }
     if (response.statusCode >= 400) {
-      throw Exception(
-        result['errors'] is Map
-            ? (result['errors'] as Map).values.first.toString()
-            : result['message'],
+      throw PatientApiException(
+        message,
+        statusCode: response.statusCode,
+        errors: errors,
       );
     }
     return result;
   }
 
-  Future<Uint8List> download(String path) async {
-    final response = await client
-        .get(
-          Uri.parse('${baseUrl.replaceFirst(RegExp(r'/+$'), '')}/$path'),
-          headers: {
-            'Accept': 'application/pdf',
-            if (token != null) 'Authorization': 'Bearer $token',
-          },
-        )
-        .timeout(const Duration(seconds: 45));
-    if (response.statusCode == 401) {
-      await clear();
-      onUnauthorized?.call();
+  Map<String, List<String>> _normalizeErrors(dynamic rawErrors) {
+    if (rawErrors is! Map) {
+      return const {};
     }
-    if (response.statusCode >= 400) {
-      throw Exception('تعذر تنزيل المستند (${response.statusCode})');
+    return rawErrors.map((key, value) {
+      final messages = value is List
+          ? value.map((item) => item.toString()).toList()
+          : [value.toString()];
+      return MapEntry(key.toString(), messages);
+    });
+  }
+
+  String _message(
+    Map<String, dynamic> result,
+    Map<String, List<String>> errors,
+  ) {
+    if (errors.isNotEmpty) {
+      return errors.values.first.join('\n');
     }
-    return response.bodyBytes;
+    return result['message']?.toString() ?? 'تعذر إتمام الطلب';
+  }
+
+  Future<void> _expireSession() async {
+    await clear();
+    onUnauthorized?.call();
   }
 }

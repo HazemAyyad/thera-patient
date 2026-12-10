@@ -18,7 +18,8 @@ class ContainerOfSaveMyLife extends StatelessWidget {
     this.height,
     this.firstText,
     this.secondText,
-    this.thirdText, this.hasThird,
+    this.thirdText,
+    this.hasThird,
   });
 
   @override
@@ -39,17 +40,17 @@ class ContainerOfSaveMyLife extends StatelessWidget {
             SizedBox(height: 16.h),
             Text(
               textDirection: TextDirection.rtl,
-             secondText!,
+              secondText!,
               style: TextStyles.font13Weight700Red,
             ),
             SizedBox(height: 16.h),
-          hasThird==true?  Text(
-              textDirection: TextDirection.rtl,
-              thirdText!,
-              style: TextStyles.font13Weight400Red,
-            ):
-              SizedBox.shrink()
-
+            hasThird == true
+                ? Text(
+                    textDirection: TextDirection.rtl,
+                    thirdText!,
+                    style: TextStyles.font13Weight400Red,
+                  )
+                : SizedBox.shrink(),
           ],
         ),
       ),

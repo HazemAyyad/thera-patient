@@ -37,10 +37,9 @@ class DropdownButtonWidget extends StatelessWidget {
       child: Directionality(
         textDirection: TextDirection.rtl,
         child: DropdownButton<String>(
-
           icon: SvgPicture.asset("assets/svgs/weui_arrow-filled.svg"),
           dropdownColor: AppColors.babyBlueColor,
-          hint: Text(hint,style: TextStyles.font15Weight400LightenGrey,),
+          hint: Text(hint, style: TextStyles.font15Weight400LightenGrey),
           value:
               selectedGender != null &&
                   items!.any((item) => item.value == selectedGender)

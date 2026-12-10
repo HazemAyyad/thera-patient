@@ -9,12 +9,12 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../../../../core/shared_widgets/custom_button.dart';
+import '../../../../core/shared_widgets/thera_success.dart';
+import '../../../../core/localization/patient_strings.dart';
 import '../../../../core/theming/styles.dart';
 
 class SetFingerPrintBottomSheet {
   static Future<void> show(BuildContext context) async {
-    final LocalAuthentication localAuth = LocalAuthentication();
-
     await showModalBottomSheet(
       context: context,
       isDismissible: false,
@@ -32,11 +32,9 @@ class SetFingerPrintBottomSheet {
             child: BlocConsumer<SetFingerPrintCubit, SetFingerPrintState>(
               listener: (context, state) {
                 if (state is AuthSuccess) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      backgroundColor: AppColors.blueColor,
-                      content: Text('Authentication successful!'),
-                    ),
+                  TheraFeedback.success(
+                    context,
+                    message: 'تم التحقق بالبصمة'.tr(context),
                   );
                   MagicRouter.navigateTo(SaveMyLifePage());
                 } else if (state is AuthFailure) {

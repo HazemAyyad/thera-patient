@@ -7,28 +7,32 @@ import 'state.dart';
 class SearchCubit extends Cubit<SearchState> {
   SearchCubit() : super(SearchStateInit());
   String? selectedGender;
+  int? specialtyId;
   final search = TextEditingController();
   List<dynamic> services = [];
-  List<String> cities = [];
+  Set<Object?>? favoriteIds;
   bool busy = false;
   String? error;
   PatientApi? api;
   Future<void> load(PatientApi client) async {
     api = client;
     busy = true;
+    error = null;
     emit(OnChange());
     try {
-      final results = await Future.wait([
-        client.request(
-          'GET',
-          'doctors?q=${Uri.encodeQueryComponent(search.text.trim())}${selectedGender == null ? '' : '&city=${Uri.encodeQueryComponent(selectedGender!)}'}',
-        ),
-        client.request('GET', 'doctor-filters'),
-      ]);
-      services = results[0]['data'] as List;
-      cities = (results[1]['data']['cities'] as List)
-          .map((value) => value.toString())
-          .toList();
+      final results = await client.request(
+        'GET',
+        'doctors?${Uri(queryParameters: {'q': search.text.trim(), 'include_facilities': '1', if (selectedGender != null) 'city': selectedGender!, if (specialtyId != null) 'specialty_id': '$specialtyId'}).query}',
+      );
+      services = results['data'] as List;
+      try {
+        final favorites = await client.request('GET', 'favorites');
+        favoriteIds = (favorites['data'] as List)
+            .map((row) => row['doctor_id'])
+            .toSet();
+      } catch (_) {
+        favoriteIds = null;
+      }
     } catch (e) {
       error = e.toString().replaceFirst('Exception: ', '');
     } finally {
@@ -45,7 +49,6 @@ class SearchCubit extends Cubit<SearchState> {
 
   void onChanged(String? value) {
     selectedGender = value;
-    emit(OnChange());
     if (api != null) load(api!);
   }
 }

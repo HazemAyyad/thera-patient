@@ -48,7 +48,8 @@ class CustomButtonWithRadialGradiant extends StatelessWidget {
           ),
         ),
         child: hasImage == true
-            ? Row(mainAxisAlignment: MainAxisAlignment.center,
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     text,
@@ -60,7 +61,13 @@ class CustomButtonWithRadialGradiant extends StatelessWidget {
                         ),
                   ),
                   SizedBox(width: 4.w),
-                  Flexible(child: Icon(Icons.add, color: AppColors.whiteColor, size: 13.sp)),
+                  Flexible(
+                    child: Icon(
+                      Icons.add,
+                      color: AppColors.whiteColor,
+                      size: 13.sp,
+                    ),
+                  ),
                 ],
               )
             : Center(
