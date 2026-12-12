@@ -110,6 +110,8 @@ class PatientSession extends Cubit<PatientSessionState> {
     onAuthenticated?.call();
     try {
       await PatientAlerts.instance.attach(api);
+    } catch (_) {}
+    try {
       await PatientAlerts.instance.syncReminders();
     } catch (_) {}
   }

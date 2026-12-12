@@ -15,6 +15,20 @@ class PatientAlerts {
   final local = FlutterLocalNotificationsPlugin();
   PatientApi? api;
   bool ready = false;
+  bool registered = false;
+  Future<void> _registration = Future.value();
+  bool _checkedLaunch = false;
+
+  Future<void> _open(String? payload) async {
+    if (payload == null || api?.token == null) return;
+    final target = payload.startsWith('notification:')
+        ? payload.substring(13)
+        : payload;
+    if (RegExp(r'^(reminder:)?[0-9]+$').hasMatch(target)) {
+      await openNotification?.call(target);
+    }
+  }
+
   String? initializationError;
   Future<void> Function(String)? openNotification;
   StreamSubscription<String>? _tokens;
@@ -33,12 +47,7 @@ class PatientAlerts {
           ),
         ),
         onDidReceiveNotificationResponse: (response) {
-          final payload = response.payload;
-          if (payload != null && payload.startsWith('notification:')) {
-            openNotification?.call(payload.substring(13));
-          } else if (payload != null && payload.startsWith('reminder:')) {
-            openNotification?.call(payload);
-          }
+          unawaited(_open(response.payload));
         },
       );
       await local
@@ -58,15 +67,15 @@ class PatientAlerts {
       // The Laravel HTTP v1 sender uses registration tokens, not installation IDs.
       // ignore: deprecated_member_use
       _tokens = FirebaseMessaging.instance.onTokenRefresh.listen(
-        (_) => syncToken().catchError((Object _) {}),
+        (token) => syncToken(refreshed: token).catchError((Object _) {}),
       );
       _opened = FirebaseMessaging.onMessageOpenedApp.listen((message) {
-        final id = message.data['notification_id'];
-        if (id != null) openNotification?.call(id);
+        final id = message.data['notification_id']?.toString();
+        unawaited(_open(id?.toString()));
       });
       _messages = FirebaseMessaging.onMessage.listen((message) async {
-        if (api?.token == null) return;
-        final id = message.data['notification_id'];
+        if (api?.token == null || !registered) return;
+        final id = message.data['notification_id']?.toString();
         await local.show(
           id: id == null ? 0 : int.tryParse(id) ?? 0,
           title: 'THERA',
@@ -93,53 +102,83 @@ class PatientAlerts {
   Future<void> attach(PatientApi client) async {
     api = client;
     if (!ready) return;
+    if (!_checkedLaunch) {
+      _checkedLaunch = true;
+      final launch = await local.getNotificationAppLaunchDetails();
+      final initial = await FirebaseMessaging.instance.getInitialMessage();
+      final payload = launch?.didNotificationLaunchApp == true
+          ? launch?.notificationResponse?.payload
+          : initial?.data['notification_id']?.toString();
+      if (payload != null) unawaited(_open(payload));
+    }
     await syncToken();
-    final initial = await FirebaseMessaging.instance.getInitialMessage();
-    final id = initial?.data['notification_id'];
-    if (id != null) await openNotification?.call(id);
   }
 
-  Future<void> syncToken() async {
+  Future<void> syncToken({String? refreshed, bool? requested}) {
     final client = api;
-    if (!ready || client?.token == null) return;
-    final enabled =
-        await client!.storage.read(key: 'thera_push_enabled') != 'false';
-    final permission = await FirebaseMessaging.instance
-        .getNotificationSettings();
-    final allowed =
-        permission.authorizationStatus == AuthorizationStatus.authorized ||
-        permission.authorizationStatus == AuthorizationStatus.provisional;
-    // Keep the registration-token API paired with the Laravel HTTP v1 sender.
-    // ignore: deprecated_member_use
-    final token = await FirebaseMessaging.instance.getToken();
-    if (token != null) {
-      await client.request('POST', 'devices', {
+    final session = client?.token;
+    if (!ready || client == null || session == null) return Future.value();
+    bool active() => api == client && client.token == session;
+    final task = _registration.then((_) async {
+      if (!active()) return;
+      final enabled =
+          requested ??
+          (await client.storage.read(key: 'thera_push_enabled') == 'true');
+      final permission = enabled
+          ? await FirebaseMessaging.instance.getNotificationSettings()
+          : null;
+      final allowed =
+          permission?.authorizationStatus == AuthorizationStatus.authorized ||
+          permission?.authorizationStatus == AuthorizationStatus.provisional;
+      if (!active()) return;
+      if (!allowed) {
+        registered = false;
+        await client.request('DELETE', 'devices/current');
+        if (requested == false && active()) {
+          await client.storage.write(key: 'thera_push_enabled', value: 'false');
+        }
+        if (requested == true) {
+          throw Exception('اسمح بالإشعارات من إعدادات الهاتف.');
+        }
+        return;
+      }
+      // HTTP v1 uses an FCM registration token.
+      // ignore: deprecated_member_use
+      final token = refreshed ?? await FirebaseMessaging.instance.getToken();
+      if (!active()) return;
+      if (token == null || token.isEmpty) {
+        throw Exception('لم يصل رمز الجهاز من Firebase. أعد المحاولة.');
+      }
+      final result = await client.request('POST', 'devices', {
         'token': token,
         'platform': 'android',
         'locale': PatientLanguage.locale.value.languageCode,
-        'enabled': enabled && allowed,
+        'enabled': true,
       });
-    }
+      if (!active()) return;
+      registered = result['data']?['enabled'] == true;
+      if (!registered) throw Exception('تعذر تأكيد تسجيل الجهاز.');
+      if (requested == true) {
+        await client.storage.write(key: 'thera_push_enabled', value: 'true');
+      }
+    });
+    _registration = task.catchError((Object _) {
+      if (active()) registered = false;
+    });
+    return task;
   }
 
   Future<void> enable(bool enabled) async {
-    if (!ready) {
-      await initialize();
+    if (!ready) await initialize();
+    final client = api;
+    if (!ready || client?.token == null) {
+      throw Exception(initializationError ?? 'الإشعارات غير جاهزة');
     }
-    if (!ready) throw Exception(initializationError ?? 'الإشعارات غير جاهزة');
     if (enabled) {
-      final permission = await FirebaseMessaging.instance.requestPermission();
-      if (permission.authorizationStatus == AuthorizationStatus.denied) {
-        throw Exception(
-          'أذن الإشعارات مرفوض. يمكنك تفعيله من إعدادات Android.',
-        );
-      }
+      await FirebaseMessaging.instance.requestPermission();
     }
-    await api?.storage.write(
-      key: 'thera_push_enabled',
-      value: enabled.toString(),
-    );
-    await syncToken();
+    if (client != api || client!.token == null) return;
+    await syncToken(requested: enabled);
   }
 
   Future<void> syncReminders() async {
@@ -222,20 +261,21 @@ class PatientAlerts {
   }
 
   Future<void> detach() async {
-    if (ready && api?.token != null) {
-      try {
-        await api!.request('POST', 'devices', {
-          // ignore: deprecated_member_use
-          'token': await FirebaseMessaging.instance.getToken(),
-          'platform': 'android',
-          'locale': PatientLanguage.locale.value.languageCode,
-          'enabled': false,
-        });
-      } catch (_) {}
-    }
-    if (ready) await local.cancelAll();
+    final client = api;
     api = null;
+    registered = false;
     openNotification = null;
+    if (!ready) return;
+    try {
+      await local.cancelAll();
+    } catch (_) {}
+    if (client?.token != null) {
+      try {
+        await client!.request('DELETE', 'devices/current');
+      } catch (_) {
+        // Session revocation also removes the associated registration.
+      }
+    }
   }
 
   Future<void> dispose() async {

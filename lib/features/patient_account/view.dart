@@ -43,7 +43,17 @@ class _PatientAccountPageState extends State<PatientAccountPage>
             current != null &&
             widget.api.token != null &&
             session.state.data != null) {
-          await openPatientNotification(current, widget.api, id);
+          try {
+            await openPatientNotification(current, widget.api, id);
+          } catch (_) {
+            if (current.mounted) {
+              ScaffoldMessenger.maybeOf(current)?.showSnackBar(
+                const SnackBar(
+                  content: Text('تعذر فتح الإشعار. راجع مركز الإشعارات.'),
+                ),
+              );
+            }
+          }
         }
       };
     };

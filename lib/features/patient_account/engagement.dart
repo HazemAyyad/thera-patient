@@ -158,8 +158,7 @@ class _PatientNotificationsPageState extends State<PatientNotificationsPage> {
 
   Future<void> load() => run(() async {
     final r = await widget.api.request('GET', 'notifications?page=$page');
-    final enabled =
-        await widget.api.storage.read(key: 'thera_push_enabled') == 'true';
+    final enabled = PatientAlerts.instance.registered;
     if (mounted) {
       setState(() {
         rows = r['data'] as List;
