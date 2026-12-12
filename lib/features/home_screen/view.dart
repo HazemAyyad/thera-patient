@@ -15,6 +15,7 @@ import '../patient_account/bookings.dart';
 import '../patient_account/booking_flow.dart';
 import '../patient_account/engagement.dart';
 import '../patient_account/records.dart';
+import '../pharmacy/pharmacy_requests.dart';
 import '../save_my_life/view.dart';
 import 'cubit.dart';
 import 'home_destinations.dart';
@@ -174,6 +175,8 @@ class _HomeContentState extends State<_HomeContent> {
                   : DiagnosticType.radiology,
             ),
           );
+        } else if (id == 'pharmacies') {
+          open(PatientPharmacyPage(api: api, patient: patient));
         } else if (id == 'specialties' || id == 'facilities') {
           open(
             HomeDirectoryPage(
@@ -494,7 +497,7 @@ class _HomeContentState extends State<_HomeContent> {
               _HomeLink(
                 icon: Icons.checklist_rounded,
                 title: 'طلباتي',
-                subtitle: 'طلبات المختبر والأشعة',
+                subtitle: 'طلبات المختبر والأشعة والصيدلية',
                 onTap: () => open(
                   PatientDiagnosticRequestsPage(api: api, patient: patient),
                 ),

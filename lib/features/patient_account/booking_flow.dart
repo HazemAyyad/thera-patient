@@ -33,7 +33,9 @@ class PatientBookingFlowPage extends StatefulWidget {
     this.initialServices = const [],
     this.initialAppointment,
     this.bookingFacility,
+    this.suggestedDate,
   });
+  final DateTime? suggestedDate;
   final PatientApi api;
   final Map<String, dynamic> patient;
   final List<Map<String, dynamic>> initialServices;
@@ -69,6 +71,12 @@ class _PatientBookingFlowPageState extends State<PatientBookingFlowPage> {
   @override
   void initState() {
     super.initState();
+    final suggested = widget.suggestedDate;
+    if (suggested != null &&
+        !suggested.isBefore(date) &&
+        !suggested.isAfter(DateTime(date.year + 1, date.month, date.day))) {
+      date = DateUtils.dateOnly(suggested);
+    }
     initialize();
   }
 

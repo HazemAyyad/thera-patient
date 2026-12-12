@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 
 import 'package:dr_hakeem/core/localization/patient_strings.dart';
 import 'package:dr_hakeem/core/services/patient_api.dart';
@@ -11,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'support/patient_app_fixture.dart';
+import 'support/test_file_picker.dart';
 
 http.Response response(dynamic data, {int lastPage = 1}) => http.Response(
   jsonEncode({
@@ -49,6 +51,11 @@ void main() {
       final kinds = <String>[];
       Map<String, dynamic>? submitted;
       Map<String, dynamic>? completed;
+      Map<String, dynamic>? confirmed;
+      final previousPicker = FilePickerPlatform.instance;
+      final picker = DocumentSavePicker();
+      FilePickerPlatform.instance = picker;
+      addTearDown(() => FilePickerPlatform.instance = previousPicker);
       final trackedRequest = <String, dynamic>{
         'id': 9,
         'reference': 'LAB-9',
@@ -56,6 +63,11 @@ void main() {
         'department': {'id': 1, 'type': 'laboratory', 'name': 'مختبر الحياة'},
         'status': 'pending',
         'revision': 1,
+      };
+      const selectedAppointment = {
+        'starts_at': '2026-12-11T11:30:00+02:00',
+        'date': '2026-12-11',
+        'time': '11:30',
       };
       final api = PatientApi(
         client: MockClient((request) async {
@@ -119,6 +131,25 @@ void main() {
               'response_note': null,
             });
             return response(trackedRequest);
+          }
+          if (path.endsWith('/diagnostic-requests/9/confirm-appointment')) {
+            confirmed = jsonDecode(request.body) as Map<String, dynamic>;
+            trackedRequest['appointment'] = <String, dynamic>{
+              ...(trackedRequest['appointment'] as Map<String, dynamic>),
+              ...selectedAppointment,
+              'confirmed_at': '2026-12-10T12:00:00Z',
+              'can_confirm': false,
+              'options': [],
+            };
+            trackedRequest['revision'] = 6;
+            return response(trackedRequest);
+          }
+          if (path.endsWith('/owner/diagnostic-requests/9/result')) {
+            return http.Response(
+              '%PDF-1.4\nTest result\n%%EOF',
+              200,
+              headers: {'content-type': 'application/pdf'},
+            );
           }
           if (path.endsWith('/diagnostic-requests/9')) {
             return response(trackedRequest);
@@ -197,6 +228,80 @@ void main() {
       await tapKey('diagnostic_submit_request');
       expect(completed, {'revision': 2, 'notes': 'توضيح تجريبي'});
       expect(find.text('بانتظار المراجعة'), findsOneWidget);
+      trackedRequest.addAll({
+        'status': 'accepted',
+        'revision': 5,
+        'appointment': {
+          'date': '2026-12-11',
+          'time': '10:30',
+          'can_confirm': true,
+          'preparation': 'تعليمات الموعد التجريبية',
+          'price': {'amount_minor': 12125, 'currency': 'JOD'},
+          'options': [
+            {
+              'starts_at': '2026-12-11T10:30:00+02:00',
+              'date': '2026-12-11',
+              'time': '10:30',
+            },
+            selectedAppointment,
+            {
+              'starts_at': '2026-12-11T12:30:00+02:00',
+              'date': '2026-12-11',
+              'time': '12:30',
+            },
+          ],
+        },
+      });
+      await tapKey('diagnostic_refresh');
+      await tapKey('diagnostic_appointment');
+      expect(find.text('تعليمات الموعد التجريبية'), findsOneWidget);
+      expect(find.text('12.125 JOD'), findsOneWidget);
+      expect(find.text('اختر وقتًا متاحًا'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.descendant(
+                of: find.byKey(
+                  const ValueKey('diagnostic_confirm_appointment'),
+                ),
+                matching: find.byType(FilledButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tapKey('diagnostic_slot_${selectedAppointment['starts_at']}');
+      await capturePatientScreen(tester, 'diagnostic-appointment');
+      await tapKey('diagnostic_confirm_appointment');
+      expect(confirmed, {
+        'revision': 5,
+        'starts_at': selectedAppointment['starts_at'],
+      });
+      expect(find.text('موعد مؤكد'), findsOneWidget);
+      expect(find.textContaining('11:30'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('diagnostic_confirm_appointment')),
+        findsNothing,
+      );
+      await back();
+
+      trackedRequest.addAll({'status': 'completed', 'result': null});
+      await tapKey('diagnostic_refresh');
+      expect(
+        find.byKey(const ValueKey('diagnostic_download_result')),
+        findsNothing,
+      );
+      trackedRequest['result'] = {
+        'title': 'النتيجة التجريبية',
+        'published_at': '2026-12-11T10:30:00Z',
+      };
+      await tapKey('diagnostic_refresh');
+      expect(find.text('النتيجة التجريبية'), findsOneWidget);
+      await capturePatientScreen(tester, 'diagnostic-published-result');
+      await tapKey('diagnostic_download_result');
+      expect(picker.savedName, 'THERA-LAB-9.pdf');
+      expect(picker.savedMimeType, 'application/pdf');
+      expect(utf8.decode(picker.savedBytes!), startsWith('%PDF-1.4'));
       await back();
       await back();
       await back();

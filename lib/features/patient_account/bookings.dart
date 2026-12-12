@@ -621,7 +621,9 @@ class _AppointmentPageState extends State<AppointmentPage> {
           ),
         if (status == 'completed')
           AccountButton(
-            label: 'عرض ملخص الزيارة',
+            label: record['visit_id'] == null
+                ? 'السجل الصحي'
+                : 'عرض ملخص الزيارة',
             onPressed: busy
                 ? null
                 : () => Navigator.push(
@@ -630,6 +632,9 @@ class _AppointmentPageState extends State<AppointmentPage> {
                       builder: (_) => PatientRecordsPage(
                         api: widget.api,
                         patient: widget.patient,
+                        document: record['visit_id'] is int
+                            ? (type: 'visit', id: record['visit_id'] as int)
+                            : null,
                       ),
                     ),
                   ),

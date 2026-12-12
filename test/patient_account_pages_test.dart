@@ -332,6 +332,63 @@ void main() {
     expect(find.text('مشاركة مفعّلة'), findsOneWidget);
   });
 
+  testWidgets(
+    'visit links to the approved follow-up and preview without booking',
+    (tester) async {
+      final visit = {
+        'type': 'visit',
+        'id': 5,
+        'visit_id': 5,
+        'title': 'ملخص الزيارة',
+        'version': 1,
+        'date': '2026-12-11T09:00:00Z',
+        'doctor_name': 'سارة',
+      };
+      final followup = {
+        ...visit,
+        'type': 'referral',
+        'id': 8,
+        'title': 'خطة متابعة',
+        'kind': 'followup',
+        'target_doctor_id': 4,
+        'display_text': 'متابعة بعد النتيجة',
+      };
+      final calls = <String>[];
+      final api = apiFor((request) async {
+        calls.add(request.method);
+        final path = request.url.path;
+        if (path.endsWith('/records')) return jsonResponse([visit]);
+        if (path.endsWith('/records/visit/5')) {
+          return jsonResponse({
+            ...visit,
+            'related': [followup],
+          });
+        }
+        if (path.endsWith('/records/referral/8')) return jsonResponse(followup);
+        return null;
+      });
+      await openAccount(tester, api);
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  PatientRecordsPage(api: api, patient: demoPatient()),
+            ),
+          )
+          .ignore();
+      await tester.pumpAndSettle();
+      await tapText(tester, 'ملخص الزيارة');
+      await tapText(tester, 'خطة متابعة');
+      expect(find.text('حجز موعد متابعة'), findsOneWidget);
+      await tapText(tester, 'معاينة المستند');
+      expect(find.text('متابعة بعد النتيجة'), findsOneWidget);
+      expect(find.text('حجز موعد متابعة'), findsNothing);
+      expect(find.text('تنزيل المستند'), findsOneWidget);
+      expect(calls, isNot(contains('POST')));
+    },
+  );
+
   testWidgets('records clear private cached content when access is revoked', (
     tester,
   ) async {

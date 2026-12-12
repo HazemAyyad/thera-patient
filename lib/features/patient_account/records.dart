@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../core/localization/patient_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -7,6 +9,12 @@ import '../../core/services/patient_api_exception.dart';
 import '../../core/shared_widgets/thera_success.dart';
 import '../../core/shared_widgets/thera_account_page.dart';
 import '../../core/shared_widgets/thera_states.dart';
+import '../lab/diagnostic_requests.dart';
+import '../pharmacy/pharmacy_requests.dart';
+import 'booking_widgets.dart';
+import 'booking_flow.dart';
+import '../home_screen/home_destinations.dart';
+import '../lab/diagnostic_directory.dart';
 
 class PatientRecordsPage extends StatefulWidget {
   const PatientRecordsPage({
@@ -15,11 +23,17 @@ class PatientRecordsPage extends StatefulWidget {
     required this.patient,
     this.consentsOnly = false,
     this.diagnosticKind,
+    this.resultsOnly = false,
+    this.document,
+    this.preview = false,
   });
   final PatientApi api;
   final Map<String, dynamic> patient;
   final bool consentsOnly;
+  final bool preview;
   final String? diagnosticKind;
+  final bool resultsOnly;
+  final ({String type, int id})? document;
   @override
   State<PatientRecordsPage> createState() => _PatientRecordsPageState();
 }
@@ -28,6 +42,7 @@ class _PatientRecordsPageState extends State<PatientRecordsPage> {
   List<dynamic> records = [], consents = [];
   bool busy = false;
   String? error;
+  String section = 'all';
   int page = 1, lastPage = 1;
   String get path => 'patients/${widget.patient['public_id']}';
   @override
@@ -63,14 +78,31 @@ class _PatientRecordsPageState extends State<PatientRecordsPage> {
   }
 
   Future<void> load() => run(() async {
+    final document = widget.document;
+    if (document != null) {
+      final response = await widget.api.request(
+        'GET',
+        '$path/records/${document.type}/${document.id}',
+      );
+      if (mounted) setState(() => records = [response['data']]);
+      return;
+    }
+    final includeConsents =
+        widget.consentsOnly ||
+        (!widget.resultsOnly && widget.diagnosticKind == null);
+    final recordsUrl = Uri(
+      path: '$path/records',
+      queryParameters: {
+        'page': '$page',
+        if (widget.diagnosticKind != null)
+          'diagnostic_kind': widget.diagnosticKind!,
+        if (widget.resultsOnly) 'section': 'results',
+        if (section != 'all') 'section': section,
+      },
+    ).toString();
     final data = await Future.wait([
-      if (!widget.consentsOnly)
-        widget.api.request(
-          'GET',
-          '$path/records?page=$page${widget.diagnosticKind == null ? '' : '&diagnostic_kind=${widget.diagnosticKind}'}',
-        ),
-      if (widget.diagnosticKind == null || widget.consentsOnly)
-        widget.api.request('GET', '$path/consents'),
+      if (!widget.consentsOnly) widget.api.request('GET', recordsUrl),
+      if (includeConsents) widget.api.request('GET', '$path/consents'),
     ]);
     if (mounted) {
       setState(() {
@@ -78,19 +110,206 @@ class _PatientRecordsPageState extends State<PatientRecordsPage> {
           records = data[0]['data'] as List;
           lastPage = (data[0]['meta']['last_page'] as num).toInt();
         }
-        if (widget.diagnosticKind == null || widget.consentsOnly) {
+        if (includeConsents) {
           consents = data.last['data'] as List;
         }
       });
     }
   });
+
+  void openPage(Widget page) {
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+  }
+
+  void openDocument(Map row, {bool preview = false}) {
+    if (row['type'] == 'diagnostic_result' || row['type'] == 'dispensing') {
+      openCareEntry(row);
+      return;
+    }
+    openPage(
+      PatientRecordsPage(
+        api: widget.api,
+        patient: widget.patient,
+        document: (type: row['type'] as String, id: row['id'] as int),
+        preview: preview,
+      ),
+    );
+  }
+
+  Future<void> openDestination(Map row) => run(() async {
+    final doctor = row['target_doctor_id'];
+    final facility = row['target_facility_id'];
+    final target = doctor == null
+        ? 'facility_id=$facility'
+        : 'doctor_id=$doctor';
+    final response = await widget.api.request('GET', 'doctors?$target');
+    if (!mounted) return;
+    final services = (response['data'] as List)
+        .cast<Map<String, dynamic>>()
+        .where(
+          (service) => doctor == null
+              ? service['facility']['id'] == facility
+              : service['doctor']['id'] == doctor,
+        )
+        .toList();
+    if (services.isEmpty) {
+      setState(
+        () => error = 'لا توجد خدمات متاحة للحجز لدى هذه الجهة حاليًا.'.tr(
+          context,
+        ),
+      );
+      return;
+    }
+    openPage(
+      doctor == null
+          ? HomeFacilityPage(
+              api: widget.api,
+              patient: widget.patient,
+              facility: services.first['facility'] as Map<String, dynamic>,
+            )
+          : PatientBookingFlowPage(
+              api: widget.api,
+              patient: widget.patient,
+              initialServices: services,
+              suggestedDate: DateTime.tryParse(
+                row['content']?['due_date'] as String? ?? '',
+              ),
+            ),
+    );
+  });
+
+  Widget timelineRow(Map row) => AccountLink(
+    title: row['title'] as String,
+    icon: row['type'] == 'visit' ? 'calendar' : 'file-text',
+    subtitle: [
+      accountDate(row['date']),
+      row['target_name'] ?? row['doctor_name'] ?? row['provider'],
+      row['reference'],
+      if (row['version'] != null && row['version'] != 1) 'v${row['version']}',
+    ].whereType<String>().join(' · '),
+    onTap: busy ? null : () => openDocument(row),
+  );
+
+  List<Widget> documentActions(Map row) {
+    final related = row['related'] as List? ?? [];
+    final current = row['corrected_by'] == null;
+    return [
+      if (!widget.preview) ...[
+        if (current &&
+            row['type'] == 'referral' &&
+            (row['target_doctor_id'] != null ||
+                row['target_facility_id'] != null)) ...[
+          const AccountNote(
+            'لا يتم الحجز تلقائيًا. اختر الخدمة والموعد ثم أكّد الحجز.',
+          ),
+          AccountButton(
+            label: row['kind'] == 'followup'
+                ? 'حجز موعد متابعة'
+                : 'متابعة الحجز',
+            onPressed: busy ? null : () => openDestination(row),
+          ),
+        ],
+        if (current &&
+            row['type'] == 'prescription' &&
+            !related.any((r) => r['type'] == 'dispensing'))
+          AccountButton(
+            label: 'إرسال إلى صيدلية',
+            onPressed: busy
+                ? null
+                : () => openPage(
+                    PatientPharmacyPage(
+                      api: widget.api,
+                      patient: widget.patient,
+                      prescriptionId: row['id'] as int,
+                    ),
+                  ),
+          ),
+        if (current &&
+            row['type'] == 'order' &&
+            row['kind'] != null &&
+            !related.any(
+              (r) => r['type'] == 'diagnostic_result' || r['type'] == 'report',
+            ))
+          AccountButton(
+            label: 'اختيار جهة الفحص',
+            onPressed: busy
+                ? null
+                : () => openPage(
+                    DiagnosticDirectoryPage(
+                      api: widget.api,
+                      patient: widget.patient,
+                      orderId: row['id'] as int,
+                      type: row['kind'] == 'lab'
+                          ? DiagnosticType.laboratory
+                          : DiagnosticType.radiology,
+                    ),
+                  ),
+          ),
+        if (related.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(
+            (row['type'] == 'visit'
+                    ? 'مستندات هذه الزيارة'
+                    : 'مرتبط بهذا المستند')
+                .tr(context),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          for (final item in related) timelineRow(item as Map),
+        ],
+        const SizedBox(height: 12),
+        AccountButton(
+          label: 'معاينة المستند',
+          secondary: true,
+          onPressed: busy ? null : () => openDocument(row, preview: true),
+        ),
+      ],
+    ];
+  }
+
+  Future<void> openCareEntry(Map entry) async {
+    final dispensing = entry['type'] == 'dispensing';
+    await run(() async {
+      final request = dispensing ? 'pharmacy-requests' : 'diagnostic-requests';
+      final result = await widget.api.request(
+        'GET',
+        '$path/$request/${entry['id']}',
+      );
+      if (!mounted) return;
+      final initial = Map<String, dynamic>.from(result['data'] as Map);
+      if (dispensing
+          ? (initial['dispensings'] as List?)?.isNotEmpty != true
+          : initial['result'] == null) {
+        throw StateError('هذا المستند غير متاح حاليًا.'.tr(context));
+      }
+      final page = dispensing
+          ? PharmacyStatusPage(
+              api: widget.api,
+              patient: widget.patient,
+              initial: initial,
+            )
+          : DiagnosticTrackingPage(
+              api: widget.api,
+              patient: widget.patient,
+              initial: initial,
+            );
+      Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+    });
+  }
+
   Future<void> share(Map record, {bool save = false}) => run(() async {
     final report = record['type'] == 'report';
-    var bytes = await widget.api.download(
-      report
-          ? '$path/reports/${record['id']}/file'
-          : '$path/records/${record['type']}/${record['id']}/pdf',
-    );
+    final filePath = report
+        ? '$path/reports/${record['id']}/file'
+        : '$path/records/${record['type']}/${record['id']}/pdf';
+    final bytes = kIsWeb && !report
+        ? base64Decode(
+            (await widget.api.request(
+                  'GET',
+                  '$filePath?format=base64',
+                ))['data']['pdf_base64']
+                as String,
+          )
+        : await widget.api.download(filePath);
     final mime = report
         ? (record['file_mime'] as String? ?? 'application/pdf')
         : 'application/pdf';
@@ -290,7 +509,20 @@ class _PatientRecordsPageState extends State<PatientRecordsPage> {
           ],
         )
       : TheraAccountPage(
-          title: widget.diagnosticKind == null
+          title: widget.document != null
+              ? widget.preview
+                    ? 'معاينة المستند'
+                    : switch (widget.document!.type) {
+                        'visit' => 'تفاصيل الزيارة',
+                        'referral' => 'الإحالة والمتابعة',
+                        'prescription' => 'الوصفة الطبية',
+                        'order' => 'طلب الفحص',
+                        'report' => 'تفاصيل التقرير',
+                        _ => 'تفاصيل المستند',
+                      }
+              : widget.resultsOnly
+              ? 'النتائج والتقارير'
+              : widget.diagnosticKind == null
               ? 'السجل الصحي'
               : 'طلبات الفحص والنتائج',
           busy: busy,
@@ -298,14 +530,34 @@ class _PatientRecordsPageState extends State<PatientRecordsPage> {
           onRetry: load,
           onRefresh: load,
           children: [
-            AccountNote('${'المستفيد'.tr(context)}: ${widget.patient['name']}'),
-            if (widget.diagnosticKind == null)
+            BookingIdentity(patient: widget.patient),
+            if (widget.document == null &&
+                !widget.resultsOnly &&
+                widget.diagnosticKind == null)
+              AccountLink(
+                title: 'النتائج والتقارير',
+                icon: 'file-text',
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => PatientRecordsPage(
+                      api: widget.api,
+                      patient: widget.patient,
+                      resultsOnly: true,
+                    ),
+                  ),
+                ),
+              ),
+            if (widget.document == null &&
+                !widget.resultsOnly &&
+                widget.diagnosticKind == null)
               AccountButton(
                 label: 'أنقذ حياتي — الملخص الصحي',
                 secondary: true,
                 onPressed: busy ? null : emergency,
               ),
-            if (widget.diagnosticKind == null)
+            if (widget.document == null &&
+                !widget.resultsOnly &&
+                widget.diagnosticKind == null)
               AccountButton(
                 label: 'إدارة مشاركة السجل',
                 secondary: true,
@@ -325,13 +577,49 @@ class _PatientRecordsPageState extends State<PatientRecordsPage> {
                         if (mounted) load();
                       },
               ),
-            Text(
-              (widget.diagnosticKind == null
-                      ? 'الزيارات والمستندات المعتمدة'
-                      : 'طلبات الطبيب والتقارير المعتمدة')
-                  .tr(context),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
+            if (widget.document == null &&
+                !widget.resultsOnly &&
+                widget.diagnosticKind == null)
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final item in const {
+                    'all': 'الكل',
+                    'visits': 'الزيارات',
+                    'documents': 'المستندات',
+                    'referrals': 'الإحالات والمتابعات',
+                  }.entries)
+                    ChoiceChip(
+                      label: Text(item.value.tr(context)),
+                      selected: section == item.key,
+                      showCheckmark: false,
+                      onSelected: busy
+                          ? null
+                          : (_) {
+                              setState(() {
+                                section = item.key;
+                                page = 1;
+                                records = [];
+                                lastPage = 1;
+                              });
+                              load();
+                            },
+                    ),
+                ],
+              ),
+            if (widget.document == null)
+              Text(
+                (widget.resultsOnly
+                        ? 'النتائج والتقارير المنشورة'
+                        : widget.diagnosticKind == null
+                        ? 'الزيارات والمستندات والرعاية'
+                        : 'طلبات الطبيب والتقارير المعتمدة')
+                    .tr(context),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             if (!busy && records.isEmpty && error == null)
               const TheraEmptyState(
                 title: 'لا توجد مستندات معتمدة أو زيارات مغلقة بعد',
@@ -339,44 +627,71 @@ class _PatientRecordsPageState extends State<PatientRecordsPage> {
                 icon: Icons.folder_open_rounded,
               ),
             for (final record in records)
-              AccountCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '${record['title']}',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+              if (widget.document == null &&
+                  (record['visit_id'] != null ||
+                      record['type'] == 'diagnostic_result' ||
+                      record['type'] == 'dispensing'))
+                timelineRow(record as Map)
+              else
+                AccountCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.preview) ...[
+                        Text(
+                          'THERA',
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.primary,
+                                letterSpacing: 3,
+                              ),
+                        ),
+                        const Divider(),
+                        AccountValue(
+                          'المستفيد',
+                          '${record['patient_name'] ?? widget.patient['name']}',
+                        ),
+                        AccountValue(
+                          'رقم المستند',
+                          '${record['type'].toString().toUpperCase()}-${record['id']}',
+                        ),
+                      ],
+                      Text(
+                        '${record['title']}',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    AccountValue('الطبيب', '${record['doctor_name']}'),
-                    AccountValue('التاريخ', accountDate(record['date'])),
-                    AccountValue('الإصدار', '${record['version']}'),
-                    if (record['corrected_by'] != null)
-                      const AccountNote('توجد نسخة مصححة لاحقة لهذا المستند'),
-                    if (record['display_text'] != null)
-                      SelectableText(
-                        '${record['display_text']}',
-                        style: const TextStyle(fontSize: 13, height: 1.8),
+                      AccountValue('الطبيب', '${record['doctor_name']}'),
+                      AccountValue('التاريخ', accountDate(record['date'])),
+                      AccountValue('الإصدار', '${record['version']}'),
+                      if (record['corrected_by'] != null)
+                        const AccountNote('توجد نسخة مصححة لاحقة لهذا المستند'),
+                      if (record['display_text'] != null)
+                        SelectableText(
+                          '${record['display_text']}',
+                          style: const TextStyle(fontSize: 13, height: 1.8),
+                        ),
+                      if (widget.document != null)
+                        ...documentActions(record as Map),
+                      const SizedBox(height: 12),
+                      AccountButton(
+                        label: 'مشاركة المستند',
+                        secondary: true,
+                        onPressed: busy ? null : () => share(record as Map),
                       ),
-                    const SizedBox(height: 12),
-                    AccountButton(
-                      label: 'مشاركة المستند',
-                      secondary: true,
-                      onPressed: busy ? null : () => share(record as Map),
-                    ),
-                    const SizedBox(height: 12),
-                    AccountButton(
-                      label: 'تنزيل المستند',
-                      secondary: true,
-                      onPressed: busy
-                          ? null
-                          : () => share(record as Map, save: true),
-                    ),
-                  ],
+                      const SizedBox(height: 12),
+                      AccountButton(
+                        label: 'تنزيل المستند',
+                        secondary: true,
+                        onPressed: busy
+                            ? null
+                            : () => share(record as Map, save: true),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             if (lastPage > 1)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

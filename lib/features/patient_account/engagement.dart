@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../core/shared_widgets/custom_button.dart';
 import '../../core/shared_widgets/custom_button_with_radial_gradiant.dart';
@@ -11,6 +12,8 @@ import '../../core/shared_widgets/thera_success.dart';
 import '../../core/shared_widgets/thera_account_page.dart';
 import '../../core/shared_widgets/thera_states.dart';
 import '../../core/services/patient_alerts.dart';
+import '../lab/diagnostic_requests.dart';
+import '../pharmacy/pharmacy_requests.dart';
 import 'bookings.dart';
 import 'records.dart';
 
@@ -25,7 +28,29 @@ Future<void> openPatientNotification(
     'public_id': data['patient_public_id'],
     'name': data['patient_name'],
   };
-  if (data['target_type'] == 'appointment') {
+  final target = data['target_type'];
+  if (target == 'diagnostic_request' || target == 'pharmacy_request') {
+    final pharmacy = target == 'pharmacy_request';
+    final resource = pharmacy ? 'pharmacy-requests' : 'diagnostic-requests';
+    final record = await api.request(
+      'GET',
+      'patients/${patient['public_id']}/$resource/${data['target_id']}',
+    );
+    if (!context.mounted) return;
+    final initial = Map<String, dynamic>.from(record['data'] as Map);
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => pharmacy
+            ? PharmacyStatusPage(api: api, patient: patient, initial: initial)
+            : DiagnosticTrackingPage(
+                api: api,
+                patient: patient,
+                initial: initial,
+              ),
+      ),
+    );
+  } else if (target == 'appointment') {
     final record = await api.request(
       'GET',
       'patients/${patient['public_id']}/appointments/${data['target_id']}',
@@ -46,7 +71,21 @@ Future<void> openPatientNotification(
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => PatientRecordsPage(api: api, patient: patient),
+        builder: (_) => PatientRecordsPage(
+          api: api,
+          patient: patient,
+          document:
+              const {
+                    'visit',
+                    'prescription',
+                    'order',
+                    'report',
+                    'referral',
+                  }.contains(target) &&
+                  data['target_id'] is int
+              ? (type: target as String, id: data['target_id'] as int)
+              : null,
+        ),
       ),
     );
   }
@@ -111,26 +150,26 @@ class _PatientNotificationsPageState extends State<PatientNotificationsPage> {
     onRetry: load,
     onRefresh: load,
     children: [
-      AccountButton(
-        label: pushEnabled ? 'إيقاف إشعارات الهاتف' : 'تفعيل إشعارات الهاتف',
-        secondary: true,
-        onPressed: busy
-            ? null
-            : () => run(() async {
-                final next = !pushEnabled;
-                await PatientAlerts.instance.enable(next);
-                if (mounted && context.mounted) {
-                  setState(() => pushEnabled = next);
-                  TheraFeedback.success(
-                    context,
-                    message:
-                        (next ? 'تم تفعيل الإشعارات' : 'تم إيقاف الإشعارات').tr(
-                          context,
-                        ),
-                  );
-                }
-              }),
-      ),
+      if (!kIsWeb)
+        AccountButton(
+          label: pushEnabled ? 'إيقاف إشعارات الهاتف' : 'تفعيل إشعارات الهاتف',
+          secondary: true,
+          onPressed: busy
+              ? null
+              : () => run(() async {
+                  final next = !pushEnabled;
+                  await PatientAlerts.instance.enable(next);
+                  if (mounted && context.mounted) {
+                    setState(() => pushEnabled = next);
+                    TheraFeedback.success(
+                      context,
+                      message:
+                          (next ? 'تم تفعيل الإشعارات' : 'تم إيقاف الإشعارات')
+                              .tr(context),
+                    );
+                  }
+                }),
+        ),
       if (rows.isEmpty && !busy && error == null)
         const TheraEmptyState(
           title: 'لا توجد إشعارات بعد',
@@ -139,12 +178,34 @@ class _PatientNotificationsPageState extends State<PatientNotificationsPage> {
         ),
       for (final row in rows)
         AccountLink(
-          title: row['kind'] == 'medical_document'
-              ? 'مستند طبي متاح'
-              : 'تحديث على الموعد',
+          title: switch (row['kind']) {
+            'medical_document' => switch (row['target_type']) {
+              'visit' => 'ملخص الزيارة متاح',
+              'prescription' => 'وصفة طبية جديدة',
+              'order' => 'طلب فحص جديد',
+              'report' => 'تقرير جديد متاح',
+              'referral' => 'إحالة أو متابعة جديدة',
+              _ => 'مستند طبي متاح',
+            },
+            'appointment_updated' => 'تحديث على الموعد',
+            'diagnostic_offer' => 'موعد فحص بانتظار تأكيدك',
+            'diagnostic_reviewed' => 'راجع الطبيب نتيجة الفحص',
+            'laboratory_result' => 'نتيجة المختبر متاحة',
+            'radiology_result' => 'تقرير الأشعة متاح',
+            'pharmacy_quote' => 'عرض الصيدلية بانتظار موافقتك',
+            'pharmacy_unavailable' => 'الكميات المطلوبة غير متوفرة',
+            'pharmacy_partial' => 'تم صرف جزء من الوصفة',
+            'pharmacy_dispensed' => 'تم صرف الوصفة بالكامل',
+            _ => 'تحديث على الطلب',
+          },
           subtitle:
-              '${row['patient_name']} · ${accountDate(row['created_at'], time: true)}',
-          icon: row['read_at'] == null ? 'bell' : 'calendar-days',
+              '${row['patient_name']} · #${row['target_id']} · ${accountDate(row['created_at'], time: true)}',
+          icon: row['read_at'] == null
+              ? 'bell'
+              : row['target_type'] == 'appointment' ||
+                    row['kind'] == 'diagnostic_offer'
+              ? 'calendar-days'
+              : 'file-text',
           onTap: busy
               ? null
               : () => run(() async {

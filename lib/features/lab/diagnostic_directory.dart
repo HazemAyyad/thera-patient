@@ -43,11 +43,13 @@ class DiagnosticDirectoryPage extends StatefulWidget {
     required this.api,
     required this.patient,
     required this.type,
+    this.orderId,
     this.facilityId,
   });
 
   final PatientApi api;
   final Map<String, dynamic> patient;
+  final int? orderId;
   final DiagnosticType type;
   final Object? facilityId;
 
@@ -160,6 +162,7 @@ class _DiagnosticDirectoryPageState extends State<DiagnosticDirectoryPage> {
         builder: (_) => _DiagnosticProfilePage(
           department: department,
           type: widget.type,
+          orderId: widget.orderId,
           api: widget.api,
           patient: patient,
         ),
@@ -260,11 +263,13 @@ class _DiagnosticProfilePage extends StatefulWidget {
   const _DiagnosticProfilePage({
     required this.department,
     required this.type,
+    this.orderId,
     required this.api,
     required this.patient,
   });
 
   final Map<String, dynamic> department, patient;
+  final int? orderId;
   final DiagnosticType type;
   final PatientApi api;
 
@@ -359,7 +364,9 @@ class _DiagnosticProfilePageState extends State<_DiagnosticProfilePage> {
                         patient: widget.patient,
                         department: widget.department,
                         exam: exam,
+                        examinations: examinations,
                         recordKind: widget.type.recordKind,
+                        orderId: widget.orderId,
                         acceptsInternalOrders: acceptsInternalOrders,
                       ),
                     ),
