@@ -1,12 +1,9 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import '../../core/shared_widgets/custom_button.dart';
-import '../../core/shared_widgets/custom_button_with_radial_gradiant.dart';
-import '../../core/theming/styles.dart';
-import '../medicine/widgets/container_of_medicine_details.dart';
+import 'booking_widgets.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import '../../core/localization/patient_strings.dart';
 import 'package:flutter/material.dart';
-import 'package:timezone/timezone.dart' as tz;
+
 import '../../core/services/patient_api.dart';
 import '../../core/shared_widgets/thera_success.dart';
 import '../../core/shared_widgets/thera_account_page.dart';
@@ -22,6 +19,35 @@ Future<void> openPatientNotification(
   PatientApi api,
   String id,
 ) async {
+  if (id.startsWith('reminder:')) {
+    final profiles = (await api.request('GET', 'patients'))['data'] as List;
+    for (final profile in profiles) {
+      final reminders =
+          (await api.request(
+                'GET',
+                "patients/${profile['public_id']}/reminders",
+              ))['data']
+              as List;
+      if (reminders.any(
+        (row) => "reminder:${row['id']}" == id && row['enabled'] == true,
+      )) {
+        if (context.mounted) {
+          await Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => PatientRemindersPage(
+                api: api,
+                patient: Map<String, dynamic>.from(profile),
+                focusId: int.parse(id.substring(9)),
+              ),
+            ),
+          );
+        }
+        return;
+      }
+    }
+    return;
+  }
   final response = await api.request('POST', 'notifications/$id/read');
   final data = response['data'] as Map;
   final patient = {
@@ -254,7 +280,9 @@ class _PatientNotificationsPageState extends State<PatientNotificationsPage> {
 }
 
 class PatientRemindersPage extends StatefulWidget {
+  final int? focusId;
   const PatientRemindersPage({
+    this.focusId,
     super.key,
     required this.api,
     required this.patient,
@@ -266,7 +294,7 @@ class PatientRemindersPage extends StatefulWidget {
 }
 
 class _PatientRemindersPageState extends State<PatientRemindersPage> {
-  List<dynamic> rows = [], prescriptions = [];
+  List<dynamic> rows = [], prescriptions = [], previous = [], orders = [];
   String? error;
   bool busy = false;
   String get path => 'patients/${widget.patient['public_id']}';
@@ -297,22 +325,42 @@ class _PatientRemindersPageState extends State<PatientRemindersPage> {
   Future<void> load() => run(() async {
     final r = await Future.wait([
       widget.api.request('GET', '$path/reminders'),
-      widget.api.request('GET', '$path/records'),
+      widget.api.request('GET', '$path/records?section=documents'),
+      widget.api.request('GET', '$path/pharmacy-requests'),
     ]);
+    final docs = List.of(r[1]['data'] as List);
+    for (var page = 2; page <= (r[1]['meta']?['last_page'] ?? 1); page++) {
+      final next = await widget.api.request(
+        'GET',
+        '$path/records?section=documents&page=$page',
+      );
+      docs.addAll(next['data'] as List);
+    }
     if (mounted) {
       setState(() {
         rows = r[0]['data'] as List;
-        prescriptions = (r[1]['data'] as List)
+        final index = rows.indexWhere((r) => r['id'] == widget.focusId);
+        if (index > 0) rows.insert(0, rows.removeAt(index));
+        orders = (r[2]['data'] as List)
+            .where((o) => (o['dispensings'] as List).isNotEmpty)
+            .toList();
+        prescriptions = docs
             .where(
-              (row) =>
-                  row['type'] == 'prescription' && row['corrected_by'] == null,
+              (r) => r['type'] == 'prescription' && r['corrected_by'] == null,
+            )
+            .toList();
+        previous = docs
+            .where(
+              (r) => r['type'] == 'prescription' && r['corrected_by'] != null,
             )
             .toList();
       });
     }
   });
-  Future<void> add(Map? prescription, {Map? reminder}) async {
-    final title = TextEditingController(text: reminder?['title'] as String?);
+  Future<void> add(Map? prescription, {Map? reminder, String? medicine}) async {
+    final title = TextEditingController(
+      text: reminder?['title'] as String? ?? medicine,
+    );
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -360,8 +408,10 @@ class _PatientRemindersPageState extends State<PatientRemindersPage> {
           'title': name,
           'time':
               '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
-          'timezone': tz.local.name,
-          'enabled': true,
+          'timezone':
+              reminder?['timezone'] ??
+              (await FlutterTimezone.getLocalTimezone()).identifier,
+          'enabled': reminder?['enabled'] ?? true,
           if (prescription != null) 'prescription_id': prescription['id'],
         },
       );
@@ -376,118 +426,275 @@ class _PatientRemindersPageState extends State<PatientRemindersPage> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.ltr,
-    child: Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: EdgeInsets.symmetric(vertical: 24.h, horizontal: 24.w),
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                CustomButtonWithRadialGradiant(
-                  onPressed: busy ? null : () => add(null),
-                  width: 157.w,
-                  height: 38.h,
-                  hasImage: true,
-                  text: 'إضافة موعد دواء جديد'.tr(context),
-                ),
-                Flexible(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: PatientText(
-                          'متابعة الأدوية',
-                          style: TextStyles.font18Weight700Black,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.chevron_right),
-                      ),
-                    ],
+  Future<void> change(Map row, String action) async {
+    if (action == 'delete' &&
+        await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('حذف التذكير وسجل جرعاته؟'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('إلغاء'),
                   ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('حذف'),
+                  ),
+                ],
+              ),
+            ) !=
+            true) {
+      return;
+    }
+    if (!mounted) return;
+    await run(() async {
+      final url = '$path/reminders/${row['id']}';
+      final response = action == 'delete'
+          ? await widget.api.request('DELETE', url)
+          : action == 'toggle'
+          ? await widget.api.request('PUT', url, {
+              'title': row['title'],
+              'time': row['time'].toString().substring(0, 5),
+              'timezone': row['timezone'],
+              'enabled': row['enabled'] != true,
+            })
+          : await widget.api.request('PUT', '$url/dose', {
+              'date': row['today'],
+              'status': action,
+            });
+      if (mounted) setState(() => rows = response['data'] as List);
+      if (action == 'toggle' || action == 'delete') {
+        await PatientAlerts.instance.syncReminders();
+      }
+    });
+  }
+
+  void openPrescription(int id) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => PatientRecordsPage(
+        api: widget.api,
+        patient: widget.patient,
+        document: (type: 'prescription', id: id),
+      ),
+    ),
+  );
+
+  Widget reminderCard(Map row) {
+    final enabled = row['enabled'] == true;
+    final history = row['history'] as List? ?? [];
+    return AccountCard(
+      child: Material(
+        color: Colors.white,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('${row['title']}'),
+              subtitle: Text("يوميًا · ${row['time']} · ${row['timezone']}"),
+              value: enabled,
+              onChanged: busy ? null : (_) => change(row, 'toggle'),
+            ),
+            if (row['prescription_id'] case final int id)
+              TextButton(
+                onPressed: () => openPrescription(id),
+                child: Text('عرض الوصفة الأصلية RX-$id'),
+              ),
+            if (enabled) ...[
+              AccountValue(
+                'جرعة اليوم',
+                row['dose_status'] == 'taken'
+                    ? 'أخذتها'
+                    : row['dose_status'] == 'missed'
+                    ? 'فاتتني'
+                    : 'لم تُسجّل',
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final option in const {
+                    'taken': 'أخذتها',
+                    'missed': 'فاتتني',
+                  }.entries)
+                    ChoiceChip(
+                      label: Text(option.value),
+                      selected: row['dose_status'] == option.key,
+                      onSelected: busy
+                          ? null
+                          : (value) =>
+                                change(row, value ? option.key : 'clear'),
+                    ),
+                ],
+              ),
+            ],
+            if (history.isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('سجل الجرعات'),
+                children: [
+                  for (final entry in history)
+                    AccountValue(
+                      "${entry['date']} · ${entry['time']}",
+                      entry['status'] == 'taken' ? 'أخذتها' : 'فاتتني',
+                    ),
+                ],
+              ),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: busy ? null : () => add(null, reminder: row),
+                  child: const Text('تعديل'),
+                ),
+                TextButton(
+                  onPressed: busy ? null : () => change(row, 'delete'),
+                  child: const Text('حذف'),
                 ),
               ],
-            ),
-            SizedBox(height: 27.h),
-            PatientText(
-              'المستفيد: ${widget.patient['name']}',
-              style: TextStyles.font13Weight400LightenGrey,
-            ),
-            if (busy) const LinearProgressIndicator(),
-            if (error != null) TheraMessage(message: error!),
-            Align(
-              alignment: Alignment.centerRight,
-              child: PatientText(
-                'الأدوية الموصوفة',
-                style: TextStyles.font15Weight700Black,
-              ),
-            ),
-            SizedBox(height: 24.h),
-            for (final prescription in prescriptions) ...[
-              ContainerOfMedicineDetails(
-                title: '${prescription['doctor_name']}',
-                body: '${prescription['display_text']}',
-                readOnly: true,
-              ),
-              TextButton(
-                onPressed: busy ? null : () => add(prescription as Map),
-                child: const PatientText('إضافة تذكير لهذه الوصفة'),
-              ),
-              SizedBox(height: 16.h),
-            ],
-            for (final row in rows) ...[
-              ContainerOfMedicineDetails(
-                title: '${row['title']}',
-                body: 'تذكير شخصي'.tr(context),
-                time: '${row['time']} — ${row['timezone']}',
-                onEdit: busy ? null : () => add(null, reminder: row as Map),
-                onDelete: busy
-                    ? null
-                    : () => run(() async {
-                        final result = await widget.api.request(
-                          'DELETE',
-                          '$path/reminders/${row['id']}',
-                        );
-                        if (mounted) {
-                          setState(() => rows = result['data'] as List);
-                        }
-                        await PatientAlerts.instance.syncReminders();
-                        if (mounted && context.mounted) {
-                          TheraFeedback.success(
-                            context,
-                            message: 'تم حذف التذكير'.tr(context),
-                          );
-                        }
-                      }),
-              ),
-              SizedBox(height: 16.h),
-            ],
-            CustomButton(
-              text: 'تفعيل تذكيرات هذا الجهاز'.tr(context),
-              onPressed: busy
-                  ? null
-                  : () =>
-                        run(() => PatientAlerts.instance.enableReminders(true)),
-            ),
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () => run(
-                      () => PatientAlerts.instance.enableReminders(false),
-                    ),
-              child: const PatientText('إيقاف التذكيرات على هذا الجهاز'),
-            ),
-            const PatientText(
-              'التذكيرات تقريبية حسب سماح النظام. عند انتهاء التفويض، افتح التطبيق لمزامنة صلاحية التذكيرات.',
             ),
           ],
         ),
       ),
-    ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => TheraAccountPage(
+    title: 'أدويتي',
+    busy: busy,
+    error: error,
+    onRetry: load,
+    onRefresh: load,
+    children: [
+      BookingIdentity(patient: widget.patient),
+      AccountButton(
+        label: 'إضافة تذكير شخصي',
+        onPressed: busy ? null : () => add(null),
+      ),
+      const AccountNote(
+        'التذكير الشخصي لا يغيّر وصفة الطبيب. سجّل الجرعة بنفسك، واضغط على اختيارك مرة ثانية لإلغائه.',
+      ),
+      if (kIsWeb)
+        const AccountNote(
+          'يمكنك حفظ المواعيد هنا. تنبيهات الجهاز متاحة في تطبيق أندرويد.',
+        ),
+      if (!kIsWeb) ...[
+        AccountButton(
+          label: 'تفعيل تذكيرات هذا الجهاز',
+          secondary: true,
+          onPressed: busy
+              ? null
+              : () => run(() => PatientAlerts.instance.enableReminders(true)),
+        ),
+        TextButton(
+          onPressed: busy
+              ? null
+              : () => run(() => PatientAlerts.instance.enableReminders(false)),
+          child: const Text('إيقاف التذكيرات على هذا الجهاز'),
+        ),
+      ],
+      for (final row in rows.where((r) => r['enabled'] == true))
+        reminderCard(row),
+      if (rows.any((r) => r['enabled'] != true))
+        ExpansionTile(
+          title: const Text('التذكيرات المتوقفة'),
+          children: [
+            for (final row in rows.where((r) => r['enabled'] != true))
+              reminderCard(row),
+          ],
+        ),
+      if (orders.isNotEmpty)
+        const Text(
+          'الأدوية المصروفة',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      for (final order in orders)
+        AccountCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final batch in (order['dispensings'] as List).reversed) ...[
+                Text(
+                  "${batch['department_name'] ?? order['department']['name']} · ${accountDate(batch['at'])}",
+                ),
+                for (final line in batch['lines'])
+                  AccountValue(
+                    "${line['alternative']?['alternative'] ?? line['name']}",
+                    "المصروف ${line['quantity']}",
+                  ),
+              ],
+              AccountButton(
+                secondary: true,
+                label: order['status'] == 'partial'
+                    ? 'تفاصيل الصرف وطلب المتبقي'
+                    : 'تفاصيل الصرف',
+                onPressed: () async {
+                  await Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => PharmacyStatusPage(
+                        api: widget.api,
+                        patient: widget.patient,
+                        initial: order,
+                      ),
+                    ),
+                  );
+                  if (mounted) await load();
+                },
+              ),
+            ],
+          ),
+        ),
+      if (prescriptions.isNotEmpty)
+        const Text(
+          'الوصفات المعتمدة',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      for (final rx in prescriptions)
+        AccountCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text("RX-${rx['id']} · ${rx['doctor_name']}"),
+              for (final item in rx['content']?['items'] ?? []) ...[
+                const Divider(),
+                Text(
+                  "${item['name']} ${item['strength'] ?? ''}",
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                for (final field in const {
+                  'dose': 'الجرعة',
+                  'frequency': 'التكرار',
+                  'duration': 'المدة',
+                  'instructions': 'التعليمات',
+                }.entries)
+                  if (item[field.key] != null)
+                    AccountValue(field.value, item[field.key].toString()),
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => add(rx, medicine: item['name']?.toString()),
+                  child: const Text('إضافة تذكير لهذا الدواء'),
+                ),
+              ],
+              AccountButton(
+                label: 'عرض الوصفة الأصلية',
+                secondary: true,
+                onPressed: () => openPrescription(rx['id']),
+              ),
+            ],
+          ),
+        ),
+      if (previous.isNotEmpty)
+        ExpansionTile(
+          title: const Text('إصدارات الوصفات السابقة'),
+          children: [
+            for (final rx in previous)
+              ListTile(
+                title: Text("RX-${rx['id']} · ${rx['doctor_name']}"),
+                onTap: () => openPrescription(rx['id']),
+              ),
+          ],
+        ),
+    ],
   );
 }

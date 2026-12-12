@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -37,6 +36,8 @@ class PatientAlerts {
           final payload = response.payload;
           if (payload != null && payload.startsWith('notification:')) {
             openNotification?.call(payload.substring(13));
+          } else if (payload != null && payload.startsWith('reminder:')) {
+            openNotification?.call(payload);
           }
         },
       );
@@ -197,7 +198,7 @@ class PatientAlerts {
             ? 'Medication reminder. Open THERA to review the details.'
             : 'حان وقت تذكير دوائي. افتح التطبيق لمراجعة التفاصيل.',
         matchDateTimeComponents: DateTimeComponents.time,
-        payload: jsonEncode({'reminder': reminder['id']}),
+        payload: "reminder:${reminder['id']}",
       );
     }
   }

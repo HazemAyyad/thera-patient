@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:dr_hakeem/features/patient_account/engagement.dart';
 import 'package:file_picker/file_picker.dart';
 import 'support/test_file_picker.dart';
 import 'package:dr_hakeem/core/localization/patient_strings.dart';
@@ -75,6 +76,43 @@ PatientApi apiFor(
 );
 
 void main() {
+  testWidgets('daily medication log updates a single personal reminder', (
+    tester,
+  ) async {
+    String? status;
+    final api = apiFor((request) async {
+      if (!request.url.path.contains('/reminders')) return null;
+      if (request.method == 'PUT') {
+        expect(request.url.path, endsWith('/reminders/7/dose'));
+        final data = jsonDecode(request.body);
+        expect(data['date'], '2026-12-12');
+        status = data['status'];
+      }
+      return jsonResponse([
+        {
+          'id': 7,
+          'enabled': true,
+          'title': 'QA',
+          'time': '09:00',
+          'timezone': 'Asia/Hebron',
+          'today': '2026-12-12',
+          'dose_status': status,
+        },
+      ]);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PatientRemindersPage(api: api, patient: demoPatient()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أخذتها'));
+    await tester.pumpAndSettle();
+    expect(status, 'taken');
+    await tester.tap(find.text('فاتتني'));
+    await tester.pumpAndSettle();
+    expect(status, 'missed');
+  });
   const biometrics = MethodChannel('plugins.flutter.io/local_auth');
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({
