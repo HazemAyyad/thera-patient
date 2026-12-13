@@ -17,3 +17,34 @@ workflows:
         script: flutter build apk --debug --dart-define=THERA_ENV=production --build-number=$BUILD_NUMBER
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
+
+  patient-testflight:
+    name: THERA Patient TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: THERA Patient Codemagic
+    environment:
+      flutter: 3.47.7
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.thera.patient.ios
+    scripts:
+      - name: Resolve packages
+        script: flutter pub get
+      - name: Apply App Store provisioning profiles
+        script: xcode-project use-profiles
+      - name: Build signed production IPA
+        script: |
+          flutter build ipa --release --dart-define=THERA_ENV=production \
+            --build-number="$PROJECT_BUILD_NUMBER" \
+            --export-options-plist="$HOME/export_options.plist"
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
