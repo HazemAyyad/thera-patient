@@ -1,0 +1,19 @@
+workflows:
+  patient-qa:
+    name: THERA Android APK and iOS compile check
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      java: 17
+    scripts:
+      - name: Resolve packages
+        script: flutter pub get
+      - name: Build Android test APK
+        script: flutter build apk --debug --dart-define=THERA_ENV=production --build-number=$BUILD_NUMBER
+      - name: Verify iOS without signing
+        script: flutter build ios --release --no-codesign --dart-define=THERA_ENV=production --build-number=$BUILD_NUMBER
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk

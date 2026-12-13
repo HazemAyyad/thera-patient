@@ -35,13 +35,22 @@ class PatientAlerts {
   StreamSubscription<RemoteMessage>? _messages, _opened;
   Future<void> initialize() async {
     if (ready) return;
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return;
+    }
     try {
       tzdata.initializeTimeZones();
       final zone = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(zone.identifier));
       await local.initialize(
         settings: const InitializationSettings(
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          ),
           android: AndroidInitializationSettings(
             '@drawable/ic_thera_notification',
           ),
@@ -83,6 +92,10 @@ class PatientAlerts {
               ? 'There is an update in your THERA account.'
               : 'يوجد تحديث في حسابك على THERA.',
           notificationDetails: const NotificationDetails(
+            iOS: DarwinNotificationDetails(
+              presentAlert: true,
+              presentSound: true,
+            ),
             android: AndroidNotificationDetails(
               'thera_updates',
               'تحديثات THERA',
@@ -142,6 +155,18 @@ class PatientAlerts {
         }
         return;
       }
+      if (defaultTargetPlatform == TargetPlatform.iOS && refreshed == null) {
+        for (var attempt = 0; attempt < 6; attempt++) {
+          if (!active()) return;
+          if (await FirebaseMessaging.instance.getAPNSToken() != null) break;
+          if (attempt == 5) {
+            throw Exception(
+              'تعذر تسجيل إشعارات Apple. تحقق من اتصال الهاتف وأعد المحاولة.',
+            );
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
       // HTTP v1 uses an FCM registration token.
       // ignore: deprecated_member_use
       final token = refreshed ?? await FirebaseMessaging.instance.getToken();
@@ -151,7 +176,9 @@ class PatientAlerts {
       }
       final result = await client.request('POST', 'devices', {
         'token': token,
-        'platform': 'android',
+        'platform': defaultTargetPlatform == TargetPlatform.iOS
+            ? 'ios'
+            : 'android',
         'locale': PatientLanguage.locale.value.languageCode,
         'enabled': true,
       });
@@ -225,6 +252,10 @@ class PatientAlerts {
         id: (reminder['id'] as num).toInt() + 1000000,
         scheduledDate: when,
         notificationDetails: const NotificationDetails(
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentSound: true,
+          ),
           android: AndroidNotificationDetails(
             'thera_medicine',
             'تذكيرات الأدوية',
@@ -246,11 +277,17 @@ class PatientAlerts {
     if (!ready) await initialize();
     if (!ready) throw Exception(initializationError ?? 'الإشعارات غير جاهزة');
     if (enabled) {
-      final allowed = await local
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >()
-          ?.requestNotificationsPermission();
+      final allowed = defaultTargetPlatform == TargetPlatform.iOS
+          ? await local
+                .resolvePlatformSpecificImplementation<
+                  IOSFlutterLocalNotificationsPlugin
+                >()
+                ?.requestPermissions(alert: true, badge: true, sound: true)
+          : await local
+                .resolvePlatformSpecificImplementation<
+                  AndroidFlutterLocalNotificationsPlugin
+                >()
+                ?.requestNotificationsPermission();
       if (allowed != true) throw Exception('اسمح بالإشعارات لتفعيل التذكيرات.');
     }
     await api?.storage.write(
