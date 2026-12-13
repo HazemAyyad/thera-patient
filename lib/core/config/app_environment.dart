@@ -22,7 +22,7 @@ abstract final class AppConfig {
     return switch (environment) {
       AppEnvironment.development => 'http://127.0.0.1:8000/api/v1',
       AppEnvironment.staging => 'https://staging.thera.example/api/v1',
-      AppEnvironment.production => 'https://thera.dr-bike.shop/public/api/v1',
+      AppEnvironment.production => 'https://thera2026.com/api/v1',
     };
   }
 }

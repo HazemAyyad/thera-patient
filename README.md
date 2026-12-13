@@ -48,7 +48,7 @@ adb reverse tcp:8000 tcp:8000
 flutter run --dart-define=THERA_API_URL=http://127.0.0.1:8000/api/v1
 ```
 
-The default URL is `https://thera.dr-bike.shop/public/api/v1`; it preserves `/public`.
+The default URL is `https://thera2026.com/api/v1`.
 The hosted patient backend was updated to `1fa9e9b`, with five patient migrations.
 That shared test environment uses `APP_ENV=staging`, `APP_DEBUG=false` and both
 patient development flags enabled, as requested. Subsequent local backend changes,
