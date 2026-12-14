@@ -1,3 +1,4 @@
+import "../../core/shared_widgets/thera_provider_placeholder.dart";
 import 'package:flutter/material.dart';
 
 import '../../core/localization/patient_strings.dart';
@@ -292,16 +293,7 @@ class HomeFacilityCard extends StatelessWidget {
     final rating = double.tryParse('${facility['patient_rating']}');
     final reviewCount =
         (facility['published_reviews_count'] as num?)?.toInt() ?? 0;
-    const fallback = ColoredBox(
-      color: Color(0xffeaf0fe),
-      child: Center(
-        child: Icon(
-          Icons.apartment_outlined,
-          size: 48,
-          color: AppColors.cobalt,
-        ),
-      ),
-    );
+    const fallback = TheraProviderPlaceholder();
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(

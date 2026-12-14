@@ -1,7 +1,8 @@
+import "thera_design_icon.dart";
 import 'package:flutter/material.dart';
 import '../localization/patient_strings.dart';
 import 'thera_account_page.dart';
-import 'thera_design_icon.dart';
+import "thera_provider_placeholder.dart";
 
 class TheraDoctorPortrait extends StatelessWidget {
   const TheraDoctorPortrait({
@@ -14,22 +15,7 @@ class TheraDoctorPortrait extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = doctor['photo_url'] as String?;
-    Widget fallback() => ColoredBox(
-      color: const Color(0xffeaf0fe),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const TheraDesignIcon('user-round', size: 48),
-            const SizedBox(height: 8),
-            Text(
-              'صورة الطبيب غير متاحة'.tr(context),
-              style: const TextStyle(fontSize: 11, color: accountMuted),
-            ),
-          ],
-        ),
-      ),
-    );
+    Widget fallback() => const TheraProviderPlaceholder(doctor: true);
     return Semantics(
       label: '${'صورة الطبيب'.tr(context)} ${doctor['name'] ?? ''}',
       image: true,

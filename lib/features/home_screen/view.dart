@@ -120,6 +120,13 @@ class _HomeContentState extends State<_HomeContent> {
       final locale = Localizations.localeOf(context).languageCode;
       final services = [
         (
+          "doctors",
+          "الأطباء",
+          Icons.person_search_outlined,
+          const Color(0xffe0eeff),
+          const Color(0xff274ab3),
+        ),
+        (
           'specialties',
           'التخصصات',
           Icons.medical_services_outlined,
@@ -177,6 +184,8 @@ class _HomeContentState extends State<_HomeContent> {
           );
         } else if (id == 'pharmacies') {
           open(PatientPharmacyPage(api: api, patient: patient));
+        } else if (id == "doctors") {
+          open(PatientBookingFlowPage(api: api, patient: patient));
         } else if (id == 'specialties' || id == 'facilities') {
           open(
             HomeDirectoryPage(

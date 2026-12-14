@@ -1,3 +1,4 @@
+import "../../core/shared_widgets/thera_provider_placeholder.dart";
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -136,14 +137,10 @@ class _PatientPharmacyPageState extends State<PatientPharmacyPage> {
                         height: 144,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) =>
-                            const Icon(Icons.medication_outlined),
+                            const TheraProviderPlaceholder(kind: "pharmacy"),
                       )
                     else
-                      const Icon(
-                        Icons.medication_outlined,
-                        size: 48,
-                        color: accountBlue,
-                      ),
+                      const TheraProviderPlaceholder(kind: "pharmacy"),
                     ListTile(
                       title: Text('${row['name']}'),
                       subtitle: Text('${row['city'] ?? ''}'),

@@ -339,6 +339,8 @@ const patientEnglish = {
   'ما في عناصر بالمفضلة': 'No favorites yet',
   'اضغط على القلب في ملف الطبيب لحفظه هون.':
       'Tap the heart on a doctor’s profile to save it here.',
+  "صورة توضيحية": "Illustrative image",
+  "الأطباء": "Doctors",
   'تصفّح الأطباء': 'Browse doctors',
   'مركز الإشعارات': 'Notifications',
   'موعد فحص بانتظار تأكيدك': 'Test appointment awaiting confirmation',

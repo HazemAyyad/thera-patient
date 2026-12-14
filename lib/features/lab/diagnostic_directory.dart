@@ -1,3 +1,4 @@
+import "../../core/shared_widgets/thera_provider_placeholder.dart";
 import 'package:flutter/material.dart';
 
 import '../../core/localization/patient_strings.dart';
@@ -403,9 +404,8 @@ class _DiagnosticCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final facility = department['facility'] as Map;
     final photo = department['photo_url'] as String?;
-    final placeholder = ColoredBox(
-      color: const Color(0xffeaf0fe),
-      child: Center(child: Icon(icon, size: 48, color: AppColors.cobalt)),
+    final placeholder = TheraProviderPlaceholder(
+      kind: icon == DiagnosticType.radiology.icon ? "radiology" : "laboratory",
     );
     return Card(
       clipBehavior: Clip.antiAlias,
